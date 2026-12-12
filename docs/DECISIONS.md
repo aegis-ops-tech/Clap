@@ -11,6 +11,7 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Polices | Toute police libre de droits (OFL, Apache-2.0, MIT…) | Réponse de l'utilisateur ; CLAUDE.md mis à jour. |
 | iPhone | Visé en plus d'Android, via WebKit, avec détection et replis | Réponse de l'utilisateur. Sur iPhone, Chrome utilise WebKit : certaines fonctions (encodeurs, WebGPU) peuvent manquer. |
 | Résolution | 720p (téléphone), 1080p (ordinateur), 4K si l'encodeur l'accepte | Accepté par l'utilisateur. |
+| Scénario et contexte | Nouveau module obligatoire (SPEC § 5.8.1) : écriture du scénario (format texte inspiré des scénarios de cinéma, compatible Fountain) et fiches Univers / Personnages / Lieux ; émotions et intentions transmises à l'animation, à la caméra, à la lumière et au son | Demande de l'utilisateur : « de quoi écrire un scénario et du contexte pour donner vie aux animations ». |
 | Durée des films | Pas de maximum ; temps d'export estimé d'après la moyenne constatée sur l'appareil | Réponse de l'utilisateur (SPEC § 5.4). |
 
 ## 2026-12-12 — Bloc 0

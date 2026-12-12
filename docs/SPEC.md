@@ -1,6 +1,6 @@
 # Clap — Cahier des charges
 
-Statut : **v0.3** (2026-12-12), aligné sur le document « Studio
+Statut : **v0.4** (2026-12-12), aligné sur le document « Studio
 vidéo autonome — prompts pour Claude Code ». Les passages marqués ❓
 attendent une décision (voir § 8).
 
@@ -21,7 +21,10 @@ de retouche par phrase, pas de voix de synthèse réaliste.
 Chaîne de fabrication d'un film :
 
 ```
-phrase ──► mise en scène ──► plans (scripts de scène)
+scénario + contexte (univers, personnages, lieux, émotions)
+        │
+        ▼
+   mise en scène ──► plans (scripts de scène, avec émotions et intentions)
                                   │
  textures ──► environnement ──────┤
  génome ──► personnage ──► animation
@@ -59,6 +62,10 @@ des génomes : c'est un petit fichier.
   utilisable par les autres modules.
 - **Nœud** : une utilisation d'un module dans un projet (module, graine,
   réglages, ressources d'entrée).
+- **Scénario** : le texte du film, écrit par l'utilisateur : scènes, actions,
+  répliques, émotions.
+- **Contexte** : ce qui donne vie au scénario : l'univers, les fiches des
+  personnages (caractère, objectifs, relations), les fiches des lieux.
 - **Plan** : une scène d'une durée donnée, filmée par une caméra.
 - **Projet** : l'ensemble des nœuds, des plans, de la timeline et des
   fichiers importés.
@@ -250,7 +257,9 @@ Types de ressources prévus :
 | `character` | Maillage, squelette avec limites d'articulation, poids de déformation, matériaux, points d'attache (yeux, pieds), tempérament | Personnages |
 | `population` | Génomes de la génération, parents, gènes verrouillés, généalogie | Évolution |
 | `animation` | Pistes par os à 60 Hz, événements (pied posé, saut…) | Animation |
-| `scene-script` | Plans : décor, distribution, actions minutées, lumière, caméra, sons, transitions ; rapport d'analyse | Mise en scène |
+| `screenplay` | Scénario structuré : séquences, scènes (lieu, moment), lignes d'action, répliques, indications d'émotion ; texte source conservé tel quel | Scénario |
+| `story-context` | Fiche univers, fiches personnages (lien vers `genome`/`character`, caractère, objectifs, relations, façon de bouger), fiches lieux (lien vers `environment`, heure, météo) | Scénario |
+| `scene-script` | Plans : décor, distribution, actions minutées avec **émotion et intention**, répliques minutées, lumière, caméra, sons, transitions ; rapport d'analyse | Mise en scène |
 | `camera-path` | Positions, orientations, focale au cours du temps | Caméra |
 | `audio` | PCM stéréo 48 kHz, marqueurs | Son |
 | `frames` | Suite d'images rendues (stockées dans OPFS) | Caméra / rendu |
@@ -606,6 +615,13 @@ l'utilisateur** (enregistrés dans le projet pour pouvoir rejouer).
   réactions selon le tempérament.
 - Déplacement le long d'un **chemin dessiné au doigt ou à la souris**, avec
   **évitement des obstacles**.
+- **Jeu d'acteur selon le contexte** : chaque action reçoit une émotion
+  (joie, peur, colère, tristesse, surprise, calme, fatigue…), une intensité
+  et une intention (fuir, approcher, chercher, attendre, parler à…). Des
+  règles écrites par nous les traduisent en paramètres : posture (dos, tête),
+  vitesse et amplitude des pas, regard, respiration, tremblement, pauses,
+  gestes pendant une réplique. Le caractère de la fiche personnage module le
+  tout (un personnage nerveux exagère la peur, un calme l'atténue).
 
 **À l'écran.**
 - Téléphone : choix de l'action ; tracé du chemin au doigt sur le décor ;
@@ -614,7 +630,8 @@ l'utilisateur** (enregistrés dans le projet pour pouvoir rejouer).
   marcher → s'arrêter → regarder), affichage des appuis au sol.
 
 **Entrées.** Graine (petites variations naturelles) ; réglages (action,
-vitesse, chemin, cible) ; `character`, `environment`.
+vitesse, chemin, cible, émotion, intensité, intention) ; `character`,
+`environment` ; fiche personnage de `story-context` (caractère).
 
 **Sorties.** `animation` : pistes par os et événements (pied posé, pied
 levé, saut, atterrissage), utilisés par le son.
@@ -626,6 +643,9 @@ levé, saut, atterrissage), utilisés par le son.
 - Pas de pied sous le sol au-delà d'une tolérance.
 - Le chemin est suivi à une tolérance près et aucun obstacle n'est
   traversé.
+- Émotions mesurables : à action égale, « peur » donne une tête plus basse
+  et des pas plus rapides que « calme » ; « tristesse » une vitesse plus
+  faible ; l'intensité 0 redonne exactement l'animation neutre.
 
 **Limites.**
 - Pas de physique complète (pas de chute réaliste, pas de collision entre
@@ -634,39 +654,131 @@ levé, saut, atterrissage), utilisés par le son.
 
 ---
 
-### 5.8 Mise en scène sans IA [bloc 8]
+### 5.8 Scénario, contexte et mise en scène [écriture : bloc 1 ❓ ; mise en scène : bloc 8]
 
-**Rôle.** Une phrase en français, par exemple « un renard bleu traverse une
-forêt sous la pluie, la caméra le suit », devient décor, personnages,
-actions, lumière et caméra, grâce à un **dictionnaire et des règles écrits
-par nous**. Plans successifs avec durée et transitions ; **huit scènes
-modèles**.
+Indispensable : l'utilisateur **écrit son scénario** et **le contexte** qui
+donne vie aux animations ; Clap transforme ce texte en plans animés, sans IA.
+
+#### 5.8.1 Écrire le scénario et le contexte
+
+**Rôle.**
+- **Scénario** découpé en séquences, scènes et lignes, dans un format
+  texte simple et lisible, inspiré des scénarios de cinéma :
+  - en-tête de scène : lieu et moment, par exemple `EXT. FORÊT — SOIR` ;
+  - ligne d'action : « Le renard bleu s'approche du lac, inquiet. » ;
+  - réplique : nom du personnage, puis le texte, avec une indication entre
+    parenthèses, par exemple `(en colère)` ;
+  - transition : `FONDU AU NOIR`, `COUPE FRANCHE`.
+- **Contexte**, en fiches :
+  - **Univers** : époque, ambiance générale, règles du monde, palette de
+    couleurs, style musical ;
+  - **Personnages** : nom, apparence (lien vers un personnage de la
+    bibliothèque ou un génome), caractère (calme, nerveux, joyeux,
+    timide…), objectifs, relations avec les autres, façon de bouger (lourd,
+    léger, rapide), voix (cri dérivé du génome ou voix enregistrée) ;
+  - **Lieux** : lien vers un décor, heure, météo, ambiance sonore.
+- **Émotions et intentions** par scène, par ligne et par réplique : elles
+  guident l'animation (§ 5.7), la caméra (cadrage plus serré quand
+  l'émotion monte), la lumière et la musique (§ 5.9).
+- **Répliques** : affichées en sous-titres ; dites par le babil de la
+  créature (§ 5.9) ou par la voix de l'utilisateur, enregistrée réplique par
+  réplique.
+- Import et export du scénario en **texte brut** (`.txt`), et au format
+  ouvert **Fountain** (format texte libre pour les scénarios ; parseur écrit
+  par nous).
 
 **À l'écran.**
-- Téléphone : champ de texte ; ce qui a été compris s'affiche en cartes
-  (Décor, Personnages, Actions, Lumière, Caméra) ; les mots ignorés sont
-  signalés ; toucher une carte pour la modifier à la main.
-- Ordinateur : en plus, liste des plans avec durée et transition,
-  vocabulaire reconnu consultable, historique des phrases.
+- Téléphone : onglets **Scénario**, **Personnages**, **Lieux**, **Univers** ;
+  éditeur de texte plein écran avec une barre d'insertion (Scène, Action,
+  Réplique, Émotion, Transition) au-dessus du clavier ; les noms de
+  personnages et de lieux se complètent automatiquement à partir des
+  fiches ; plan du scénario (liste des scènes) qu'on ouvre d'un geste.
+- Ordinateur : éditeur au centre, plan du scénario à gauche (réordonner les
+  scènes par glisser-déposer), fiche du personnage ou du lieu sous le
+  curseur à droite ; raccourcis clavier (Tab pour passer d'action à
+  réplique, comme dans les logiciels de scénario).
+- Partout : sauvegarde automatique, annuler / rétablir, compteur de durée
+  estimée par scène, bouton **« Mettre en scène »** sur une scène ou sur
+  tout le scénario.
 
-**Entrées.** Graine (choix entre variantes quand la phrase laisse une
-liberté) ; la phrase ; durée visée ; bibliothèque du projet (personnages,
-décors).
+**Entrées.** Texte saisi ou importé ; fiches de contexte ; bibliothèque du
+projet (personnages, décors).
 
-**Sorties.** `scene-script` : plans, et pour chacun décor, distribution,
-actions minutées, lumière, caméra, indications sonores, transition ; plus le
-rapport d'analyse (compris, ignorés, ambiguïtés).
+**Sorties.** `screenplay` et `story-context`.
 
 **Tests automatiques.**
-- 50 phrases d'exemple donnent la scène attendue.
+- Aller-retour : texte → structure → texte redonne exactement le texte
+  d'origine (espaces et retours compris), sur 30 scénarios d'exemple.
+- Import / export Fountain : un scénario exporté puis réimporté est
+  identique.
+- Un personnage cité sans fiche est signalé (avec proposition de créer la
+  fiche) ; une fiche jamais utilisée est signalée.
+- Les indications d'émotion reconnues sont bien rattachées à leur ligne ;
+  une indication inconnue est conservée et signalée, sans erreur.
+- Un scénario de 200 scènes s'ouvre et se modifie sans ralentir la saisie
+  (aucune tâche de plus de 50 ms pendant la frappe).
+- Sauvegarde automatique : fermer et rouvrir l'application redonne le texte
+  exact, curseur compris.
+- e2e : écrire une scène complète au doigt sur 390 px avec la barre
+  d'insertion.
+
+**Limites.**
+- Aucune aide à l'écriture par IA : Clap aide à structurer, pas à écrire.
+- Le texte est libre ; seule la partie reconnue (§ 5.8.2) devient
+  automatiquement de l'animation ; le reste est conservé comme notes.
+
+#### 5.8.2 Mise en scène sans IA
+
+**Rôle.** Chaque scène du scénario, avec son contexte, devient décor,
+personnages, actions, émotions, lumière et caméra, grâce à un
+**dictionnaire et des règles écrits par nous**. Une phrase isolée fonctionne
+aussi, par exemple « un renard bleu traverse une forêt sous la pluie, la
+caméra le suit ». Plans successifs avec durée et transitions ; **huit scènes
+modèles**.
+
+Ce que le contexte apporte :
+- l'en-tête de scène choisit le décor, l'heure et la météo du lieu ;
+- la fiche personnage choisit le corps, le caractère et la façon de bouger ;
+- les indications d'émotion et les verbes de la ligne d'action choisissent
+  l'action, l'émotion, l'intensité et l'intention ;
+- les relations entre personnages orientent les regards et les distances
+  (un ami s'approche, un rival garde ses distances) ;
+- l'ambiance de l'univers règle la lumière, les couleurs et la musique ;
+- la longueur des répliques fixe leur durée à l'écran.
+
+**À l'écran.**
+- Téléphone : depuis une scène, « Mettre en scène » ; ce qui a été compris
+  s'affiche en cartes (Décor, Personnages, Actions et émotions, Lumière,
+  Caméra, Répliques) ; les mots ignorés sont signalés ; toucher une carte
+  pour la corriger à la main ; aperçu animé.
+- Ordinateur : en plus, liste des plans avec durée et transition,
+  vocabulaire reconnu consultable, comparaison texte ↔ plans côte à côte.
+
+**Entrées.** Graine (choix entre variantes quand le texte laisse une
+liberté) ; `screenplay` (ou une phrase seule) ; `story-context` ; durée
+visée ; bibliothèque du projet (personnages, décors).
+
+**Sorties.** `scene-script` : plans, et pour chacun décor, distribution,
+actions minutées avec émotion et intention, répliques minutées, lumière,
+caméra, indications sonores, transition ; plus le rapport d'analyse
+(compris, ignorés, ambiguïtés).
+
+**Tests automatiques.**
+- 50 phrases d'exemple et 10 scènes complètes avec contexte donnent le
+  script attendu.
+- Le contexte compte : la même ligne « Il s'approche. » donne une
+  approche lente et tête basse pour un personnage timide et peureux, rapide
+  et droite pour un personnage confiant.
 - Un mot inconnu est signalé sans rien casser ; un texte quelconque ne fait
-  jamais planter l'analyse.
-- Même phrase + même graine → même script.
+  jamais planter l'analyse (10 000 textes générés).
+- Même texte + même contexte + même graine → même script.
 - Les huit scènes modèles se chargent et se rendent.
 
 **Limites.**
-- Vocabulaire fermé : seuls les mots et tournures prévus sont compris.
-- Phrases simples, français seulement.
+- Vocabulaire fermé : seuls les mots et tournures prévus sont compris
+  (environ 500 mots et 40 émotions ou intentions au départ).
+- Français seulement.
+- Pas d'interprétation fine du sous-entendu ou de l'ironie.
 
 ---
 
@@ -678,7 +790,12 @@ rapport d'analyse (compris, ignorés, ambiguïtés).
 - **cris de créatures dérivés de leur génome** ;
 - musique générative par style et tempo ;
 - **enregistrement de la voix de l'utilisateur** (micro, après accord du
-  navigateur), réglage des volumes, **sous-titres saisis à la main**.
+  navigateur), réplique par réplique depuis le scénario, réglage des
+  volumes, **sous-titres** tirés des répliques du scénario (modifiables à la
+  main) ;
+- babil des créatures sur les répliques : rythme et hauteur suivent
+  l'émotion indiquée ;
+- musique qui suit l'émotion des scènes (tension, calme, joie).
 
 Le son est calculé **hors temps réel** (`OfflineAudioContext`), puis joint à
 l'export.
@@ -814,14 +931,14 @@ mode avion ; 30 images/s sur votre téléphone en qualité moyenne ; export
 | Bloc | Contenu | Section |
 |---|---|---|
 | 0 | Socle autonome | § 5.0 |
-| 1 | Noyau reproductible et projets | § 5.1 |
+| 1 | Noyau reproductible et projets ; **écriture du scénario et du contexte** ❓ | § 5.1, § 5.8.1 |
 | 2 | Textures | § 5.2 |
 | 3 | Environnements | § 5.3 |
 | 4 | Caméra et export (première vidéo) | § 5.4 |
 | 5 | Génome et maillage des personnages | § 5.5 |
 | 6 | Évolution | § 5.6 |
 | 7 | Animation | § 5.7 |
-| 8 | Mise en scène sans IA | § 5.8 |
+| 8 | Mise en scène sans IA, à partir du scénario et du contexte | § 5.8.2 |
 | 9 | Son procédural | § 5.9 |
 | 10 | Montage et mappage | § 5.10 |
 | 11 | Mise en service | § 5.11 |
@@ -847,6 +964,20 @@ Vérification à la fin de chaque bloc : voir CLAUDE.md, section
 | GitHub | Compte gratuit en cours de création | Dépôt public pour GitHub Pages. |
 
 ### Questions encore ouvertes
+
+**Q6. Quand voulez-vous pouvoir écrire ?** Je propose de livrer l'éditeur de
+scénario et les fiches de contexte **dès le bloc 1** (ce n'est que du texte
+et de l'enregistrement sur l'appareil) : vous pourrez écrire vos histoires
+pendant que le reste se construit. Leur transformation en animation arrive
+au bloc 8. Sinon, tout au bloc 8.
+
+**Q7. Navigation** : je propose de renommer l'onglet « Scène » en
+**« Scénario »** (écriture, fiches et mise en scène au même endroit), pour
+garder cinq onglets lisibles sur téléphone.
+
+**Q8. Répliques** : sous-titres + babil des créatures + votre voix
+enregistrée, comme décrit au § 5.8.1. Cela vous suffit-il (pas de voix de
+synthèse réaliste, qui demanderait une IA ou un service extérieur) ?
 
 **Q3. Dépôt GitHub** : à rattacher (`propriétaire/dépôt`) une fois votre
 compte relié et le dépôt créé ; public si GitHub Pages sert à l'installer.
