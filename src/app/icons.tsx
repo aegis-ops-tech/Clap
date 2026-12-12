@@ -2,7 +2,46 @@ import type { ReactElement } from 'react';
 import type { SectionId } from './nav.ts';
 
 /** Small line icons drawn in code (no icon font, no image file). */
-const PATHS: Record<SectionId | 'theme' | 'logo', ReactElement> = {
+type IconName = SectionId | 'theme' | 'logo' | 'die' | 'lock' | 'unlock' | 'device' | 'folder' | 'back';
+
+const PATHS: Record<IconName, ReactElement> = {
+  die: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <circle cx="9" cy="9" r="1.3" className="fill" />
+      <circle cx="15" cy="15" r="1.3" className="fill" />
+      <circle cx="15" cy="9" r="1.3" className="fill" />
+      <circle cx="9" cy="15" r="1.3" className="fill" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11 V8 A4 4 0 0 1 16 8 V11" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11 V8 A4 4 0 0 1 15.5 6" />
+    </>
+  ),
+  device: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18 H13" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M3 7 A2 2 0 0 1 5 5 H9 L11 7 H19 A2 2 0 0 1 21 9 V17 A2 2 0 0 1 19 19 H5 A2 2 0 0 1 3 17 Z" />
+    </>
+  ),
+  back: (
+    <>
+      <path d="M15 5 L8 12 L15 19" />
+    </>
+  ),
   create: (
     <>
       <path d="M4 18 L10 8 L14 14 L16 11 L20 18 Z" />

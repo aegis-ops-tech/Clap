@@ -1,41 +1,198 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "import", "promise"],
-  "categories": { "correctness": "error", "suspicious": "error" },
-  "env": { "browser": true, "es2024": true },
-  "ignorePatterns": ["dist/**", "node_modules/**", "test-results/**", "playwright-report/**"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "import",
+    "promise"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "test-results/**",
+    "playwright-report/**"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/react-in-jsx-scope": "off",
-    "eslint/no-console": ["error", { "allow": ["warn", "error"] }],
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": [
+          "warn",
+          "error"
+        ]
+      }
+    ],
     "typescript/no-explicit-any": "error",
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
-    "eslint/no-restricted-imports": ["error", {
-      "patterns": [{ "regex": "^(https?:)?//", "message": "No remote imports: Clap must run offline." }]
-    }]
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css"
+        ]
+      }
+    ],
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(https?:)?//",
+            "message": "No remote imports: Clap must run offline."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
-      "files": ["src/modules/**", "src/core/gen/**"],
+      "files": [
+        "src/modules/**",
+        "src/core/gen/**",
+        "src/core/noise/**",
+        "src/core/rng/**"
+      ],
       "rules": {
-        "eslint/no-restricted-properties": ["error",
-          { "object": "Math", "property": "random", "message": "Generators must use the seeded Rng from the core." },
-          { "object": "Date", "property": "now", "message": "Generators must not depend on the clock." },
-          { "object": "performance", "property": "now", "message": "Generators must not depend on the clock." },
-          { "object": "crypto", "property": "getRandomValues", "message": "Generators must use the seeded Rng from the core." }
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Generators must use the seeded Rng from the core."
+          },
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "Generators must not depend on the clock."
+          },
+          {
+            "object": "performance",
+            "property": "now",
+            "message": "Generators must not depend on the clock."
+          },
+          {
+            "object": "crypto",
+            "property": "getRandomValues",
+            "message": "Generators must use the seeded Rng from the core."
+          }
         ],
-        "eslint/no-restricted-globals": ["error",
-          { "name": "fetch", "message": "Generators must not touch the network." },
-          { "name": "XMLHttpRequest", "message": "Generators must not touch the network." },
-          { "name": "WebSocket", "message": "Generators must not touch the network." }
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Generators must not touch the network."
+          },
+          {
+            "name": "XMLHttpRequest",
+            "message": "Generators must not touch the network."
+          },
+          {
+            "name": "WebSocket",
+            "message": "Generators must not touch the network."
+          }
         ]
       }
     },
     {
-      "files": ["build/**", "scripts/**", "e2e/**", "*.config.ts"],
-      "env": { "node": true },
-      "rules": { "eslint/no-console": "off" }
+      "files": [
+        "src/modules/*/*"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(https?:)?//",
+                "message": "No remote imports: Clap must run offline."
+              },
+              {
+                "regex": "^\\.\\./[^.]",
+                "message": "A module must not import another module: use the core and resource kinds only."
+              },
+              {
+                "regex": "(^|/)modules/",
+                "message": "A module must not import another module: use the core and resource kinds only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/modules/*/*/*"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(https?:)?//",
+                "message": "No remote imports: Clap must run offline."
+              },
+              {
+                "regex": "^\\.\\./\\.\\./[^.]",
+                "message": "A module must not import another module: use the core and resource kinds only."
+              },
+              {
+                "regex": "(^|/)modules/",
+                "message": "A module must not import another module: use the core and resource kinds only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/modules/*/*/*/**"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(https?:)?//",
+                "message": "No remote imports: Clap must run offline."
+              },
+              {
+                "regex": ".*",
+                "message": "Modules keep at most one level of sub-folders."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "build/**",
+        "scripts/**",
+        "e2e/**",
+        "*.config.ts"
+      ],
+      "env": {
+        "node": true
+      },
+      "rules": {
+        "eslint/no-console": "off"
+      }
     }
   ]
 }

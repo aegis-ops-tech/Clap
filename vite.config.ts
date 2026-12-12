@@ -7,5 +7,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), clapPwa()],
   build: { target: 'es2022', sourcemap: false },
+  // Module workers so they can share chunks with the app.
+  worker: { format: 'es' },
   preview: { port: 4173, strictPort: true },
 });

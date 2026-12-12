@@ -87,3 +87,28 @@ test('follows the system theme in automatic mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
+
+test('phone: the settings drawer opens and closes by dragging its handle', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'The drawer only exists on phones.');
+  await page.goto('./');
+  const handle = page.locator('.drawer-handle');
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  const drag = async (dy: number): Promise<void> => {
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('no handle');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(-150);
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('textbox', { name: 'Graine' })).toBeVisible();
+  await drag(150);
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  // A small move is a tap.
+  await handle.click();
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+});

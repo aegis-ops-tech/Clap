@@ -37,3 +37,28 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Médias | `pnpm media` refuse tout fichier image, son, vidéo, 3D ou police dans le dépôt, sauf liste blanche `docs/media-allowlist.json` (vide) | Règle de CLAUDE.md. |
 | Hook Stop | `.claude/hooks/stop-check.sh` lance `pnpm check` à la fin de chaque tour de Claude Code et le bloque si ça échoue | Prompt du bloc 0. Protection contre la boucle infinie via `stop_hook_active`. |
 | Polices de l'interface | Polices du système pour le bloc 0 | Rien à télécharger. Les polices OFL des titres arrivent au bloc 10. |
+
+## 2026-12-12 — Bloc 1a (noyau, workers, stockage, projets)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Découpage du bloc 1 | **1a** : noyau, workers, stockage, projets, écran Appareil. **1b** : éditeur de scénario et fiches | Demande de l'utilisateur : intégrer et tester bloc par bloc. |
+| PCG32 | Écrit à partir de la publication d'origine, état 64 bits en deux moitiés de 32 bits (pas de BigInt) | Rapide ; vérifié contre la sortie publiée `srandom(42, 54)` et contre une version BigInt sur 4 000 tirages. |
+| Sous-graines | `derive(graine, étiquette)` = `fmix32` de la graine et du hachage FNV-1a de l'étiquette | Ajouter un tirage ne décale pas les autres ; aucune collision entre deux étiquettes sur 100 000 graines (testé). |
+| Bruits | Coins de grille tirés par hachage d'entiers (pas de table de permutation) | Toute période de répétition est possible ; mêmes valeurs dans un worker et sur la page. |
+| Clé et empreinte | SHA-256 (Web Crypto) ; clé = `clap.resource-key.v1` + module, version, graine, réglages normalisés en JSON trié, clés des entrées | SPEC § 3.5. Le préfixe permet de changer de format plus tard sans confusion. |
+| Dossier du noyau | `src/core/engine` (contrat, exécution) au lieu de `src/core/modules` | La règle de lint « un module n'importe pas un autre module » ne doit pas frapper le noyau. Un module garde au plus un niveau de sous-dossier. |
+| Type `noise-field` | Nouveau type de ressource (grille de valeurs Float32) | Sortie du module d'essai `test.noise` ; resservira aux textures. |
+| Workers | Pool de (cœurs − 1) workers, entre 1 et 4 ; un calcul annulé s'arrête tout de suite ; un worker qui ne répond pas en 500 ms est remplacé ; l'empreinte est calculée dans le worker | CLAUDE.md « Performance ». Les entrées sont copiées vers le worker (le cache doit les garder), les sorties transférées sans copie. |
+| Vérification des entrées | Faite dans `runModule` (donc aussi dans le worker), message en français | SPEC § 3.3 règle 4 (trouvé par le reviewer). |
+| Stockage des fichiers | OPFS si l'écriture fonctionne vraiment, sinon IndexedDB ; l'autre stockage reste lu | Sur iPhone, `createWritable` peut manquer puis apparaître avec une mise à jour : aucun fichier ne doit se perdre (trouvé par le reviewer). |
+| Cache des calculs | Résultats rangés sous `cache/<clé>` ; « Recalculer » ignore le cache ; bouton « Vider le cache des calculs » | SPEC § 3.5. |
+| Sauvegarde | Automatique 500 ms après la dernière modification, et tout de suite quand la page est cachée ; un échec de sauvegarde bloque le changement de projet au lieu de perdre les modifications | /code-review. |
+| Fichier `.clap` | ZIP sans compression écrit par nous (noms UTF-8, date fixée au 01/01/1980) : `clap.json`, `project.json`, `files/<sha256>` ; pas de ZIP64, donc 4 Go au plus | Même projet, mêmes octets (testé). Les médias sont déjà compressés. Les fichiers sont vérifiés par leur empreinte à l'import ; un projet mal formé est refusé en français. |
+| Import | L'identifiant d'origine est gardé s'il est libre, sinon un nouveau est donné | Exporter, effacer, réimporter redonne exactement le même projet. |
+| Premier lancement | Un projet « Mon premier projet » est créé une seule fois, même avec deux onglets (verrou Web Locks) | /code-review. |
+| Écran « Stockage » | Réuni avec « Capacités » dans un seul écran « Cet appareil » | Moins d'écrans ; tout ce qui concerne l'appareil au même endroit. |
+| Tiroir de réglages | Se fait glisser au doigt ; un appui l'ouvre ou le ferme aussi (accessibilité) | SPEC § 2.2. |
+| Essai du moteur | Dans l'onglet Créer, en attendant les textures (bloc 2) | Vérifie sur l'appareil : worker, progression, annulation, empreinte, cache. |
+| Annuler / rétablir | Reporté au bloc 1b, avec l'éditeur de scénario | Rien à annuler pour l'instant, à part les réglages de l'essai. |
+| Verrou de graine | Non enregistré dans le projet pour l'instant | Il prendra son sens avec les variations (blocs 2 et 6). |

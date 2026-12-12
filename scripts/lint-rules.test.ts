@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 // Runs the real linter with the project config on probe files placed where
@@ -18,8 +18,8 @@ interface Diagnostic {
 
 /** Lints one probe file; JSON output keeps the test independent of the CI environment. */
 function lint(file: string, code: string): Diagnostic[] {
-  mkdirSync(probeDir, { recursive: true });
   const path = join(probeDir, file);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, code);
   let raw: string;
   try {
@@ -54,6 +54,27 @@ describe('generator lint rules', () => {
     const d = lint('net.ts', "export const f = (): Promise<Response> => fetch('/x');\n");
     expect(d.some((x) => x.severity === 'error')).toBe(true);
     expect(texts(d)).toContain('network');
+  });
+
+  it('reject importing another module', () => {
+    const d = lint('cross.ts', "export { testNoise } from '../test-noise/module.ts';\n");
+    expect(d.some((x) => x.severity === 'error')).toBe(true);
+    expect(texts(d)).toContain('must not import another module');
+  });
+
+  it('accept importing the core and own files', () => {
+    const d = lint('core.ts', "export { Rng } from '../../core/rng/rng.ts';\nexport type { Probe } from './probe-types.ts';\n");
+    expect(texts(d)).not.toContain('must not import another module');
+  });
+
+  it('accept a sub-folder importing its own module', () => {
+    const d = lint('parts/inner.ts', "export type { Probe } from '../probe-types.ts';\nexport { Rng } from '../../../core/rng/rng.ts';\n");
+    expect(texts(d)).not.toContain('must not import another module');
+  });
+
+  it('reject a sub-folder importing another module', () => {
+    const d = lint('parts/cross.ts', "export { testNoise } from '../../test-noise/module.ts';\n");
+    expect(texts(d)).toContain('must not import another module');
   });
 
   it('accept pure code', () => {
