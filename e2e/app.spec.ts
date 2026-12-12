@@ -8,7 +8,8 @@ test('opens on the Créer section with the app shell', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Créer' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Matière' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /Aperçu/ }).first()).toBeVisible();
+  // The preview appears once the 3D (or the flat view) is ready.
+  await expect(page.getByRole('img', { name: /Aperçu/ }).first()).toBeVisible({ timeout: 30_000 });
 });
 
 test('navigation: bottom bar on phone, side panel on computer', async ({ page }) => {

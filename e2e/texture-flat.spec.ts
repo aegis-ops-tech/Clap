@@ -64,17 +64,28 @@ test('a 2048 px texture is shown without a long task', async ({ page }) => {
   expect(tasks.filter((t) => t > 50)).toEqual([]);
 });
 
-// SPEC § 4: screenshots compared with a tolerance. The 2D views are exact
-// pixels (no font, no 3D), so they are stable from one run to the next.
+// SPEC § 4: screenshots compared with a tolerance. The 2D views are
+// compared on the canvas's own pixels (not scaled by the page), so they are
+// the same on every machine.
 test('the stone texture looks the same as the reference screenshot', async ({ page }) => {
   await page.goto('./');
   await waitForTexture(page);
+  const hash = page.getByTestId('texture-hash');
+  const before = await hash.getAttribute('title');
   await openSettings(page);
   await page.getByRole('textbox', { name: 'Graine' }).fill('00000007');
   await closeSettings(page);
-  await expect(page.getByTestId('texture-hash')).toHaveAttribute('title', /./, { timeout: 30_000 });
+  await expect(hash).not.toHaveAttribute('title', before ?? '', { timeout: 30_000 });
   await expect(status(page)).toContainText(/Calculée en|Prête/, { timeout: 30_000 });
   const wide = (page.viewportSize()?.width ?? 0) >= 1024;
   const view = wide ? page.getByRole('img', { name: 'Répétition 3 × 3 pour vérifier les raccords' }) : page.getByRole('img', { name: 'Aperçu à plat de la texture' });
-  await expect(view).toHaveScreenshot('pierre-graine-7.png', { maxDiffPixelRatio: 0.01 });
+  const pixels = async (): Promise<string> => view.evaluate((c) => (c as HTMLCanvasElement).toDataURL('image/png'));
+  // Drawn in steps: wait until two reads agree.
+  let png = '';
+  await expect.poll(async () => {
+    const prev = png;
+    png = await pixels();
+    return png !== '' && png === prev;
+  }, { timeout: 15_000, intervals: [300] }).toBe(true);
+  expect(Buffer.from(png.split(',')[1] ?? '', 'base64')).toMatchSnapshot('pierre-graine-7.png', { maxDiffPixelRatio: 0.01 });
 });

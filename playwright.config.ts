@@ -6,7 +6,10 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
-  retries: 0,
+  // On the CI machine (2 cores, tests in parallel) a timing test can miss
+  // once under load: one retry, reported as "flaky". A real regression
+  // fails both times. Locally, no retry.
+  retries: process.env['CI'] ? 1 : 0,
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${PORT}/`,

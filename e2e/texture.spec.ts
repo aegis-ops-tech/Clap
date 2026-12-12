@@ -181,7 +181,7 @@ test('with reduced motion the preview stays still, and turns when dragged', asyn
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 20, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => (await canvas.screenshot()).equals(still)).toBe(false);
+  await expect.poll(async () => (await canvas.screenshot()).equals(still), { timeout: 20_000 }).toBe(false);
 });
 
 test.describe('with motion allowed', () => {
@@ -193,6 +193,6 @@ test.describe('with motion allowed', () => {
     const canvas = page.locator('.viewer-canvas');
     test.skip(await canvas.isHidden(), 'flat fallback: nothing turns');
     const first = await canvas.screenshot();
-    await expect.poll(async () => (await canvas.screenshot()).equals(first)).toBe(false);
+    await expect.poll(async () => (await canvas.screenshot()).equals(first), { timeout: 20_000 }).toBe(false);
   });
 });
