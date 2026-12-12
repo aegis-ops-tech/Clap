@@ -15,6 +15,7 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Écriture au bloc 1 | L'éditeur de scénario et les fiches arrivent avec le noyau et les projets (bloc 1) | Choix laissé à Claude : c'est du texte et du stockage local ; l'utilisateur peut écrire pendant que le reste se construit. |
 | Onglet « Scénario » | Remplace « Scène » : écriture, fiches et mise en scène au même endroit | Choix laissé à Claude : 5 onglets restent lisibles sur 390 px. |
 | Voix | Transformation de voix par traitement du signal classique (YIN, LPC, PSOLA réécrits par nous) dans un Worker ; profils par personnage ; intonation pilotée par l'émotion | Demande de l'utilisateur ; aucune IA ni service extérieur possible. Limite : pas de parole fabriquée à partir du texte (question Q9). |
+| Hébergement | GitHub Pages, publié par GitHub Actions seulement si `pnpm check` et `pnpm e2e` passent | Accord de l'utilisateur (compte gratuit, dépôt public). L'hébergeur sert les fichiers à l'installation et aux mises à jour ; l'application ne lui envoie rien. Les actions GitHub ne tournent qu'à la construction, jamais dans l'application. |
 | Durée des films | Pas de maximum ; temps d'export estimé d'après la moyenne constatée sur l'appareil | Réponse de l'utilisateur (SPEC § 5.4). |
 
 ## 2026-12-12 — Bloc 0
