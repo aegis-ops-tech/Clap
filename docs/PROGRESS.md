@@ -2,9 +2,9 @@
 
 | Bloc | Contenu | État |
 |---|---|---|
-| — | Cahier des charges (`docs/SPEC.md` v0.2) | Brouillon, 6 questions ouvertes (§ 8) |
+| — | Cahier des charges (`docs/SPEC.md` v0.5) | Validé sauf Q3 (dépôt), Q4 et Q9 (§ 8) |
 | 0 | Socle autonome | Fait (voir ci-dessous) |
-| 1 | Noyau reproductible et projets | À faire |
+| 1 | Noyau reproductible, projets, écriture du scénario et du contexte | À faire |
 | 2 | Textures | À faire |
 | 3 | Environnements | À faire |
 | 4 | Caméra et export | À faire |
@@ -12,7 +12,7 @@
 | 6 | Évolution | À faire |
 | 7 | Animation | À faire |
 | 8 | Mise en scène | À faire |
-| 9 | Son | À faire |
+| 9 | Son et atelier des voix | À faire |
 | 10 | Montage et mappage | À faire |
 | 11 | Mise en service | À faire |
 
@@ -21,7 +21,7 @@
 Fait :
 - Vite 8 + React 19 + TypeScript 6 strict ; PWA installable (manifeste, icônes calculées, service worker).
 - S'ouvre hors ligne après une première visite ; mise à jour proposée par un bandeau.
-- Interface adaptative : barre de navigation en bas sur téléphone (< 768 px), panneaux latéraux sur ordinateur ; thème automatique, clair ou sombre, mémorisé.
+- Interface adaptative : barre de navigation en bas sur téléphone (< 768 px), panneaux latéraux sur ordinateur ; thème automatique, clair ou sombre, mémorisé. Onglets : Créer, Personnages, Scénario, Son, Montage.
 - CSP qui bloque toute connexion extérieure.
 - `pnpm check` : types, lint (Oxlint), tests unitaires (Vitest), licences, absence de médias.
 - `pnpm e2e` : 3 largeurs (390, 1366, 1920 px), garde-fou réseau sur chaque test.

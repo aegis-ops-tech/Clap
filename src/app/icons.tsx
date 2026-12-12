@@ -15,7 +15,7 @@ const PATHS: Record<SectionId | 'theme' | 'logo', ReactElement> = {
       <path d="M6 20 C6 14 18 14 18 20" />
     </>
   ),
-  scene: (
+  story: (
     <>
       <path d="M4 6 H20 M4 11 H16 M4 16 H12" />
       <path d="M16 15 L20 17 L16 19 Z" />

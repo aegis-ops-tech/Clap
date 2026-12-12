@@ -37,11 +37,13 @@ test('navigation: bottom bar on phone, side panel on computer', async ({ page })
 
 test('switching sections updates the page', async ({ page }) => {
   await page.goto('./');
-  for (const label of ['Personnages', 'Scène', 'Son', 'Montage', 'Créer']) {
+  for (const label of ['Personnages', 'Scénario', 'Son', 'Montage', 'Créer']) {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: label })).toBeVisible();
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
   }
+  await page.getByRole('button', { name: 'Scénario', exact: true }).click();
+  await expect(page.getByText('Arrive aux blocs 1 et 8.')).toBeVisible();
 });
 
 test('touch targets are at least 44 px tall', async ({ page }) => {

@@ -25,7 +25,7 @@ describe('theme', () => {
 
 describe('navigation', () => {
   it('has five sections with unique ids, as in the spec', () => {
-    expect(SECTIONS.map((s) => s.label)).toEqual(['Créer', 'Personnages', 'Scène', 'Son', 'Montage']);
+    expect(SECTIONS.map((s) => s.label)).toEqual(['Créer', 'Personnages', 'Scénario', 'Son', 'Montage']);
     expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(5);
   });
 

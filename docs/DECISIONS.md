@@ -12,6 +12,9 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | iPhone | Visé en plus d'Android, via WebKit, avec détection et replis | Réponse de l'utilisateur. Sur iPhone, Chrome utilise WebKit : certaines fonctions (encodeurs, WebGPU) peuvent manquer. |
 | Résolution | 720p (téléphone), 1080p (ordinateur), 4K si l'encodeur l'accepte | Accepté par l'utilisateur. |
 | Scénario et contexte | Nouveau module obligatoire (SPEC § 5.8.1) : écriture du scénario (format texte inspiré des scénarios de cinéma, compatible Fountain) et fiches Univers / Personnages / Lieux ; émotions et intentions transmises à l'animation, à la caméra, à la lumière et au son | Demande de l'utilisateur : « de quoi écrire un scénario et du contexte pour donner vie aux animations ». |
+| Écriture au bloc 1 | L'éditeur de scénario et les fiches arrivent avec le noyau et les projets (bloc 1) | Choix laissé à Claude : c'est du texte et du stockage local ; l'utilisateur peut écrire pendant que le reste se construit. |
+| Onglet « Scénario » | Remplace « Scène » : écriture, fiches et mise en scène au même endroit | Choix laissé à Claude : 5 onglets restent lisibles sur 390 px. |
+| Voix | Transformation de voix par traitement du signal classique (YIN, LPC, PSOLA réécrits par nous) dans un Worker ; profils par personnage ; intonation pilotée par l'émotion | Demande de l'utilisateur ; aucune IA ni service extérieur possible. Limite : pas de parole fabriquée à partir du texte (question Q9). |
 | Durée des films | Pas de maximum ; temps d'export estimé d'après la moyenne constatée sur l'appareil | Réponse de l'utilisateur (SPEC § 5.4). |
 
 ## 2026-12-12 — Bloc 0

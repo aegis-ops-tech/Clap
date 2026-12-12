@@ -1,6 +1,6 @@
 # Clap — Cahier des charges
 
-Statut : **v0.4** (2026-12-12), aligné sur le document « Studio
+Statut : **v0.5** (2026-12-12), aligné sur le document « Studio
 vidéo autonome — prompts pour Claude Code ». Les passages marqués ❓
 attendent une décision (voir § 8).
 
@@ -107,7 +107,7 @@ repli choisi.
 **Téléphone (< 768 px)** : une seule chose à la fois.
 - En haut : l'aperçu, pleine largeur.
 - En dessous : un tiroir de réglages qu'on fait glisser vers le haut.
-- En bas : une barre de navigation (Créer, Personnages, Scène, Son,
+- En bas : une barre de navigation (Créer, Personnages, Scénario, Son,
   Montage).
 - Zones tactiles d'au moins 44 × 44 px ; pincer pour zoomer, deux doigts
   pour tourner la vue.
@@ -654,7 +654,7 @@ levé, saut, atterrissage), utilisés par le son.
 
 ---
 
-### 5.8 Scénario, contexte et mise en scène [écriture : bloc 1 ❓ ; mise en scène : bloc 8]
+### 5.8 Scénario, contexte et mise en scène [écriture : bloc 1 ; mise en scène : bloc 8]
 
 Indispensable : l'utilisateur **écrit son scénario** et **le contexte** qui
 donne vie aux animations ; Clap transforme ce texte en plans animés, sans IA.
@@ -790,8 +790,8 @@ caméra, indications sonores, transition ; plus le rapport d'analyse
 - **cris de créatures dérivés de leur génome** ;
 - musique générative par style et tempo ;
 - **enregistrement de la voix de l'utilisateur** (micro, après accord du
-  navigateur), réplique par réplique depuis le scénario, réglage des
-  volumes, **sous-titres** tirés des répliques du scénario (modifiables à la
+  navigateur), réplique par réplique depuis le scénario, **transformée dans
+  la voix du personnage** (§ 5.9.1), réglage des volumes, **sous-titres** tirés des répliques du scénario (modifiables à la
   main) ;
 - babil des créatures sur les répliques : rythme et hauteur suivent
   l'émotion indiquée ;
@@ -823,9 +823,87 @@ l'export.
 - `OfflineAudioContext` n'existe pas dans les Workers : le rendu sonore est
   lancé depuis la page (le calcul lui-même se fait hors du fil de
   l'interface, par le moteur audio du navigateur).
-- Pas de voix de synthèse (la synthèse vocale du système peut passer par
-  un serveur : exclue).
+- Pas de voix de synthèse du système (elle peut passer par un serveur :
+  exclue).
 - Sons stylisés pour les créatures et la musique.
+
+#### 5.9.1 Atelier des voix
+
+**Rôle.** À partir d'un **échantillon de voix** de l'utilisateur, Clap
+décline un **large panel de voix et d'intonations** : masculine, féminine,
+enfant, adolescent, personne âgée, géant, petite créature, voix rauque,
+voix soufflée, voix de robot, etc. Tout est calculé par notre code
+(traitement du signal classique, **sans IA**), dans un Worker.
+
+Méthode (algorithmes publiés, réécrits par nous) :
+1. **Analyse** de l'échantillon : hauteur de la voix image par image
+   (méthode YIN), enveloppe du timbre (prédiction linéaire, LPC), énergie,
+   parties voisées et non voisées.
+2. **Transformation** avec des réglages indépendants :
+   - **hauteur** (de −12 à +12 demi-tons) ;
+   - **formants**, c'est-à-dire la taille apparente de la gorge (de −30 % à
+     +30 %) : c'est ce qui fait sonner une voix masculine, féminine ou
+     d'enfant, bien plus que la hauteur seule ;
+   - **souffle**, **raucité** (voix éraillée), **tremblement** (vibrato,
+     voix âgée), **nasalité**, **débit** (sans changer la hauteur) ;
+   - **intonation** : courbe de hauteur redessinée (montée de question,
+     chute d'affirmation, exclamation, chuchotement, voix monotone, voix
+     chantante) et ampleur des variations.
+3. **Resynthèse** par recouvrement de périodes (méthode PSOLA) et filtrage
+   de l'enveloppe.
+
+**Profils de voix** : un profil = un jeu de réglages, attaché à une fiche
+personnage (§ 5.8.1). Une vingtaine de profils fournis (Homme grave,
+Homme, Femme, Femme aiguë, Enfant, Personne âgée, Géant, Lutin, Robot,
+Monstre…), modifiables et enregistrables.
+
+**Intonations selon le scénario** : l'émotion de la réplique (colère, peur,
+joie, tristesse, surprise, chuchoté…) règle automatiquement l'intonation,
+l'énergie et le débit, en plus du profil du personnage.
+
+**À l'écran.**
+- Téléphone : bouton « Enregistrer un échantillon » (lire une phrase
+  proposée, 10 à 20 s) ; grille de profils à toucher pour écouter la même
+  phrase dans chaque voix ; curseurs principaux (Grave ↔ Aigu, Masculin ↔
+  Féminin, Jeune ↔ Âgé, Calme ↔ Expressif) ; attribuer la voix à un
+  personnage.
+- Ordinateur : en plus, tous les réglages fins, la courbe d'intonation
+  dessinable à la souris sur la forme d'onde, la comparaison avant / après.
+
+**Entrées.** Enregistrements de l'utilisateur (échantillon et répliques) ;
+profil de voix ; émotion de la réplique (`scene-script`).
+
+**Sorties.** `audio` de chaque réplique, prêt pour le mixage.
+
+**Tests automatiques** (sur des voix de test **calculées par nos tests**,
+jamais des enregistrements tiers) :
+- Hauteur : après un décalage de +n demi-tons, la hauteur mesurée vaut la
+  cible à ± 2 %.
+- Formants : après un décalage de +x %, les pics de l'enveloppe mesurée
+  bougent de x % ± 3 %, la hauteur restant inchangée.
+- Débit : la durée change comme demandé, la hauteur ne change pas.
+- Intonation : une réplique « question » finit plus haut qu'elle ne
+  commence ; « affirmation » finit plus bas.
+- Les profils sont distincts : chaque paire de profils diffère d'au moins
+  un seuil fixé (hauteur et formants).
+- Réglages neutres : la sortie est quasi identique à l'entrée (écart
+  sous un seuil fixé).
+- Même échantillon + même profil → mêmes échantillons sur le même appareil ;
+  aucune saturation, aucun `NaN`.
+- Performance : transformer 10 s de voix prend moins de 2 s sur
+  ordinateur, moins de 6 s sur téléphone.
+
+**Limites.**
+- Chaque réplique doit être **dite** par l'utilisateur (ou une autre
+  personne de son choix) : Clap transforme une voix enregistrée, il ne
+  fabrique pas de parole à partir du texte. Pour les répliques non
+  enregistrées : babil dans la voix du personnage, construit à partir de
+  syllabes découpées dans l'échantillon, plus sous-titres ❓ (voir Q9).
+- Les écarts extrêmes (homme très grave → petite fille) sonnent
+  « traités » : sans IA, la transformation reste audible au-delà d'environ
+  ± 7 demi-tons et ± 20 % de formants.
+- Aucune copie de la voix d'une personne réelle à partir d'enregistrements
+  qui ne sont pas à l'utilisateur.
 
 ---
 
@@ -931,7 +1009,7 @@ mode avion ; 30 images/s sur votre téléphone en qualité moyenne ; export
 | Bloc | Contenu | Section |
 |---|---|---|
 | 0 | Socle autonome | § 5.0 |
-| 1 | Noyau reproductible et projets ; **écriture du scénario et du contexte** ❓ | § 5.1, § 5.8.1 |
+| 1 | Noyau reproductible et projets ; **écriture du scénario et du contexte** | § 5.1, § 5.8.1 |
 | 2 | Textures | § 5.2 |
 | 3 | Environnements | § 5.3 |
 | 4 | Caméra et export (première vidéo) | § 5.4 |
@@ -939,7 +1017,7 @@ mode avion ; 30 images/s sur votre téléphone en qualité moyenne ; export
 | 6 | Évolution | § 5.6 |
 | 7 | Animation | § 5.7 |
 | 8 | Mise en scène sans IA, à partir du scénario et du contexte | § 5.8.2 |
-| 9 | Son procédural | § 5.9 |
+| 9 | Son procédural et atelier des voix | § 5.9, § 5.9.1 |
 | 10 | Montage et mappage | § 5.10 |
 | 11 | Mise en service | § 5.11 |
 
@@ -962,29 +1040,18 @@ Vérification à la fin de chaque bloc : voir CLAUDE.md, section
 | Téléphone | Android (référence) et iPhone | Les deux sont visés (§ 2.1) ; l'iPhone passe par WebKit, avec replis. |
 | Résolution | 720p par défaut sur téléphone, 1080p sur ordinateur, 4K si possible | Retenu (§ 5.4). |
 | GitHub | Compte gratuit en cours de création | Dépôt public pour GitHub Pages. |
+| Écriture du scénario | « Le choix le plus judicieux » | Dès le bloc 1 : écrire tôt, animer au bloc 8. |
+| Onglets | « Le plus fonctionnel et le plus facile » | L'onglet « Scène » devient « Scénario » (écriture, fiches, mise en scène) ; 5 onglets. |
+| Voix | Décliner un échantillon en un large panel de voix (masculine, féminine…) et d'intonations | Atelier des voix (§ 5.9.1), sans IA. |
 
 ### Questions encore ouvertes
 
-**Q6. Quand voulez-vous pouvoir écrire ?** Je propose de livrer l'éditeur de
-scénario et les fiches de contexte **dès le bloc 1** (ce n'est que du texte
-et de l'enregistrement sur l'appareil) : vous pourrez écrire vos histoires
-pendant que le reste se construit. Leur transformation en animation arrive
-au bloc 8. Sinon, tout au bloc 8.
-
-**Q7. Navigation** : je propose de renommer l'onglet « Scène » en
-**« Scénario »** (écriture, fiches et mise en scène au même endroit), pour
-garder cinq onglets lisibles sur téléphone.
-
-**Q8. Répliques** : sous-titres + babil des créatures + votre voix
-enregistrée, comme décrit au § 5.8.1. Cela vous suffit-il (pas de voix de
-synthèse réaliste, qui demanderait une IA ou un service extérieur) ?
-
-**Q3. Dépôt GitHub** : à rattacher (`propriétaire/dépôt`) une fois votre
-compte relié et le dépôt créé ; public si GitHub Pages sert à l'installer.
-
-**Q4. Reproductibilité** : « mêmes résultats sur le même appareil » (§ 3.4)
-est retenu ; un projet rouvert sur un autre appareil peut différer très
-légèrement.
+**Q9. Répliques non enregistrées** : faut-il aussi un **lecteur de texte**
+(le texte d'une réplique devient de la parole sans enregistrement) ? Sans
+IA, c'est possible seulement avec une synthèse « à formants » écrite par
+nous : compréhensible, mais au son nettement robotique, et c'est un gros
+travail (un bloc entier). Sinon : babil dans la voix du personnage +
+sous-titres, comme prévu au § 5.9.1.
 
 ### Incertitudes techniques (à vérifier pendant les blocs)
 

@@ -1,4 +1,4 @@
-export type SectionId = 'create' | 'characters' | 'scene' | 'sound' | 'edit';
+export type SectionId = 'create' | 'characters' | 'story' | 'sound' | 'edit';
 
 export interface Section {
   id: SectionId;
@@ -11,8 +11,8 @@ export interface Section {
 export const SECTIONS: readonly Section[] = [
   { id: 'create', label: 'Créer', summary: 'Textures, décors et caméra.', blocks: [2, 3, 4] },
   { id: 'characters', label: 'Personnages', summary: 'Génome, évolution et animation.', blocks: [5, 6, 7] },
-  { id: 'scene', label: 'Scène', summary: 'Mise en scène depuis une phrase.', blocks: [8] },
-  { id: 'sound', label: 'Son', summary: 'Ambiances, bruitages, musique et voix.', blocks: [9] },
+  { id: 'story', label: 'Scénario', summary: 'Écrire le scénario, les fiches de contexte, puis mettre en scène.', blocks: [1, 8] },
+  { id: 'sound', label: 'Son', summary: 'Ambiances, bruitages, musique et voix transformées.', blocks: [9] },
   { id: 'edit', label: 'Montage', summary: 'Timeline, titres et mappage.', blocks: [10] },
 ];
 
