@@ -9,6 +9,8 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Navigateurs | Chrome (téléphone), Edge et Chrome (ordinateur) : Chromium est la référence | Réponse de l'utilisateur. Les tests e2e tournent déjà sur Chromium. |
 | 0BSD | Ajoutée aux licences autorisées | L'utilisateur accepte toute licence libre de droits ; 0BSD est une variante BSD sans aucune condition. |
 | Polices | Toute police libre de droits (OFL, Apache-2.0, MIT…) | Réponse de l'utilisateur ; CLAUDE.md mis à jour. |
+| iPhone | Visé en plus d'Android, via WebKit, avec détection et replis | Réponse de l'utilisateur. Sur iPhone, Chrome utilise WebKit : certaines fonctions (encodeurs, WebGPU) peuvent manquer. |
+| Résolution | 720p (téléphone), 1080p (ordinateur), 4K si l'encodeur l'accepte | Accepté par l'utilisateur. |
 | Durée des films | Pas de maximum ; temps d'export estimé d'après la moyenne constatée sur l'appareil | Réponse de l'utilisateur (SPEC § 5.4). |
 
 ## 2026-12-12 — Bloc 0

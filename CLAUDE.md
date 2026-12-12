@@ -15,7 +15,8 @@ entièrement sur l'appareil, hors ligne : téléphone, portable, bureau.
 - Ne copie aucun code ni shader dont la licence n'est pas établie.
 
 ## Navigateurs de référence
-Chrome sur le téléphone ; Microsoft Edge et Google Chrome sur ordinateur.
+Chrome sur le téléphone Android (référence) et iPhone (Chrome et Safari,
+moteur WebKit, avec replis) ; Microsoft Edge et Google Chrome sur ordinateur.
 
 ## Pile
 TypeScript strict, Vite, React, Three.js (WebGPU, repli WebGL 2),

@@ -71,13 +71,16 @@ des génomes : c'est un petit fichier.
 
 | Classe | Largeur de test | Navigateurs | Objectif |
 |---|---|---|---|
-| Téléphone | 390 px | **Chrome** (❓ Android ou iPhone, Q1) | Aperçu à 30 images/s en qualité moyenne |
+| Téléphone Android | 390 px | **Chrome** (référence) | Aperçu à 30 images/s en qualité moyenne |
+| iPhone | 390 px | Chrome et Safari (tous deux sur le moteur WebKit d'Apple) | Doit fonctionner, avec les replis ci-dessous si une fonction manque |
 | Portable | 1366 px | **Microsoft Edge et Google Chrome** | Aperçu à 60 images/s en qualité moyenne |
 | Bureau | 1920 px | **Microsoft Edge et Google Chrome** | Aperçu à 60 images/s en haute qualité |
 
-Navigateurs de référence : Chrome et Edge (moteur Chromium). Firefox et
-Safari ne sont pas visés en priorité, mais les replis du tableau ci-dessous
-restent en place pour eux.
+Navigateurs de référence : Chrome et Edge (moteur Chromium). L'iPhone est
+aussi visé : sur iPhone, tous les navigateurs, Chrome compris, utilisent le
+moteur WebKit d'Apple, qui peut manquer certaines fonctions (encodeurs
+vidéo ou audio, WebGPU selon la version d'iOS). Clap les détecte et applique
+les replis du tableau ci-dessous. Firefox n'est pas visé en priorité.
 
 Fonctions détectées à l'exécution, avec repli :
 
@@ -839,12 +842,11 @@ Vérification à la fin de chaque bloc : voir CLAUDE.md, section
 | Polices | Tout ce qui est libre de droits | Polices sous OFL, Apache-2.0, MIT… acceptées. |
 | Licences | Libres de droits | 0BSD (variante BSD sans aucune condition) ajoutée à la liste. |
 | Agent reviewer | Créé au bloc 0 | `.claude/agents/reviewer.md`. |
+| Téléphone | Android (référence) et iPhone | Les deux sont visés (§ 2.1) ; l'iPhone passe par WebKit, avec replis. |
+| Résolution | 720p par défaut sur téléphone, 1080p sur ordinateur, 4K si possible | Retenu (§ 5.4). |
+| GitHub | Compte gratuit en cours de création | Dépôt public pour GitHub Pages. |
 
 ### Questions encore ouvertes
-
-**Q1. Votre téléphone est-il un Android ou un iPhone ?** Sur iPhone, Chrome
-utilise le moteur de Safari, avec moins de fonctions (encodage vidéo, 3D) :
-les replis et la « qualité moyenne » en dépendent.
 
 **Q3. Dépôt GitHub** : à rattacher (`propriétaire/dépôt`) une fois votre
 compte relié et le dépôt créé ; public si GitHub Pages sert à l'installer.
@@ -853,13 +855,13 @@ compte relié et le dépôt créé ; public si GitHub Pages sert à l'installer.
 est retenu ; un projet rouvert sur un autre appareil peut différer très
 légèrement.
 
-**Q5. Résolution maximale** : je propose 720p par défaut sur téléphone,
-1080p sur ordinateur, 4K si l'appareil le permet (§ 5.4).
-
 ### Incertitudes techniques (à vérifier pendant les blocs)
 
 - **WebGPU dans les tests** : seul le repli WebGL 2 sera testé
   automatiquement.
+- **iPhone** : l'environnement de test n'a que Chromium ; le comportement
+  sur iPhone (WebKit) est vérifié à la main, avec une liste fournie à chaque
+  bloc. Les replis sont testés en simulant l'absence des fonctions.
 - **Matériaux Three.js** : il faudra sans doute écrire les matériaux avec le
   langage de nœuds de Three.js (TSL) pour qu'ils marchent avec WebGPU et
   WebGL 2 ; à confirmer dans la documentation officielle.
