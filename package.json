@@ -1,0 +1,39 @@
+{
+  "name": "clap",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "licenses:check": "node scripts/licenses.ts",
+    "licenses:write": "node scripts/licenses.ts --write",
+    "media:check": "node scripts/check-media.ts",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run licenses:check && pnpm run media:check",
+    "e2e": "vite build && playwright test --trace off"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "oxlint": "1.97.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
