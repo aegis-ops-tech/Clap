@@ -18,7 +18,16 @@ export async function closeSettings(page: Page): Promise<void> {
   if (await close.isVisible()) await close.click();
 }
 
+/** Shows the "Essai du moteur" tab of the Créer section. */
+export async function openEngineTab(page: Page): Promise<void> {
+  const tab = page.getByRole('tab', { name: 'Essai du moteur' });
+  await expect(tab).toBeVisible();
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
 export async function waitForEngine(page: Page): Promise<void> {
+  await openEngineTab(page);
   await expect(page.getByRole('status').filter({ hasText: /^Terminé/ })).toBeVisible({ timeout: 30_000 });
 }
 

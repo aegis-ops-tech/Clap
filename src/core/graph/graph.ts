@@ -15,6 +15,8 @@ export interface GraphNode {
   settings: Record<string, JsonValue>;
   /** Input port name → id of the node feeding it. */
   inputs: Record<string, string>;
+  /** Name given by the user (library items); not used to compute. */
+  label?: string;
 }
 
 export interface ProjectGraph {

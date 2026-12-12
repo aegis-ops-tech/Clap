@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './fixtures.ts';
-import { closeSettings, openSettings, projectsButton, waitForEngine } from './helpers.ts';
+import { closeSettings, openEngineTab, openSettings, projectsButton, waitForEngine } from './helpers.ts';
 
 test('a first project is created and stays after reload', async ({ page }) => {
   await page.goto('./');
@@ -24,6 +24,7 @@ test('settings are saved automatically and survive a reload', async ({ page }) =
   await seed.fill('00C0FFEE');
   await expect(projectsButton(page)).toHaveAccessibleName(/Enregistré$/);
   await page.reload();
+  await openEngineTab(page);
   await openSettings(page);
   await expect(page.getByRole('textbox', { name: 'Graine' })).toHaveValue('00C0FFEE');
 });
@@ -79,6 +80,7 @@ test('export, delete, then import gives back the same project', async ({ page })
   const imported = list.getByRole('listitem', { name: 'Aller-retour' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await imported.getByRole('button', { name: 'Ouvrir' }).click();
+  await openEngineTab(page);
   await openSettings(page);
   await expect(page.getByRole('textbox', { name: 'Graine' })).toHaveValue('12345678');
   await closeSettings(page);

@@ -7,8 +7,8 @@ test('opens on the Créer section with the app shell', async ({ page }) => {
   await expect(page).toHaveTitle('Clap');
   await expect(page.getByRole('heading', { level: 1, name: 'Créer' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /Aperçu/ })).toBeVisible();
-  await expect(page.getByText('Arrive aux blocs 2, 3 et 4.')).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Matière' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Aperçu/ }).first()).toBeVisible();
 });
 
 test('navigation: bottom bar on phone, side panel on computer', async ({ page }) => {
@@ -59,8 +59,13 @@ test('touch targets are at least 44 px tall', async ({ page }) => {
 
 test('no horizontal scrolling', async ({ page }) => {
   await page.goto('./');
+  // Wait for the texture workshop (rows of chips, canvases) to be laid out.
+  await expect(page.getByTestId('texture-status')).toContainText(/Calculée|Prête/, { timeout: 30_000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
+  // On a phone, content wider than the screen would widen the whole page
+  // (zoomed out) instead of scrolling: the page must keep the screen width.
+  expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(page.viewportSize()?.width);
 });
 
 test('light and dark themes, remembered after reload', async ({ page }) => {

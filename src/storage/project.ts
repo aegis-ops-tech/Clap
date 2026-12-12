@@ -70,6 +70,7 @@ function checkNode(key: string, n: unknown): void {
   if (!isPlainObject(node['settings'])) fail(`nœud « ${key} » : réglages incorrects`);
   const inputs = node['inputs'];
   if (!isPlainObject(inputs) || Object.values(inputs).some((v) => typeof v !== 'string')) fail(`nœud « ${key} » : entrées incorrectes`);
+  if (node['label'] !== undefined && (typeof node['label'] !== 'string' || [...node['label']].length > NAME_MAX)) fail(`nœud « ${key} » : nom incorrect`);
 }
 
 const ID_RE = /^[0-9a-z-]{8,64}$/;

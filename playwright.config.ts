@@ -11,6 +11,10 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}/`,
     serviceWorkers: 'allow',
+    // The test browser draws 3D in software (no GPU): a spinning preview
+    // would redraw all the time. Pages honour this and draw only on change;
+    // one test checks the spinning preview on its own.
+    reducedMotion: 'reduce',
   },
   // The three widths of CLAUDE.md.
   projects: [
