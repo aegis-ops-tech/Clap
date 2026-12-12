@@ -13,9 +13,14 @@ const INV_U32 = 1 / 4294967296;
 
 /** Wraps a lattice coordinate into [0, period) when a period is set. */
 function wrap(i: number, period: number): number {
-  if (period <= 0) return i;
+  if (period <= 0 || (i >= 0 && i < period)) return i;
   const m = i % period;
   return m < 0 ? m + period : m;
+}
+
+/** The lattice index after `i0` (already wrapped). */
+function nextIndex(i0: number, period: number): number {
+  return period > 0 && i0 + 1 === period ? 0 : i0 + 1;
 }
 
 function checkPeriod(period: number): void {
@@ -28,16 +33,22 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /* ---------- value noise ---------- */
 
-export function valueNoise2(seed: number, period = 0): Noise2 {
+/** `periodY` (default: `period`) lets a tile repeat a different number of times along y. */
+export function valueNoise2(seed: number, period = 0, periodY = period): Noise2 {
   checkPeriod(period);
+  checkPeriod(periodY);
   const s = seed >>> 0;
-  const v = (i: number, j: number): number => hash2(s, wrap(i, period), wrap(j, period)) * INV_U32 * 2 - 1;
+  const v = (i: number, j: number): number => hash2(s, i, j) * INV_U32 * 2 - 1;
   return (x, y) => {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     const u = fade(x - xi);
     const w = fade(y - yi);
-    return lerp(lerp(v(xi, yi), v(xi + 1, yi), u), lerp(v(xi, yi + 1), v(xi + 1, yi + 1), u), w);
+    const x0 = wrap(xi, period);
+    const y0 = wrap(yi, periodY);
+    const x1 = nextIndex(x0, period);
+    const y1 = nextIndex(y0, periodY);
+    return lerp(lerp(v(x0, y0), v(x1, y0), u), lerp(v(x0, y1), v(x1, y1), u), w);
   };
 }
 
@@ -56,11 +67,12 @@ const GRAD3: readonly (readonly [number, number, number])[] = [
 ];
 
 /** Perlin-style gradient noise, about [-1, 1], zero on lattice points. */
-export function gradientNoise2(seed: number, period = 0): Noise2 {
+export function gradientNoise2(seed: number, period = 0, periodY = period): Noise2 {
   checkPeriod(period);
+  checkPeriod(periodY);
   const s = seed >>> 0;
   const dot = (i: number, j: number, dx: number, dy: number): number => {
-    const g = GRAD2[hash2(s, wrap(i, period), wrap(j, period)) & 15] as readonly [number, number];
+    const g = GRAD2[hash2(s, i, j) & 15] as readonly [number, number];
     return g[0] * dx + g[1] * dy;
   };
   return (x, y) => {
@@ -70,9 +82,13 @@ export function gradientNoise2(seed: number, period = 0): Noise2 {
     const fy = y - yi;
     const u = fade(fx);
     const w = fade(fy);
+    const x0 = wrap(xi, period);
+    const y0 = wrap(yi, periodY);
+    const x1 = nextIndex(x0, period);
+    const y1 = nextIndex(y0, periodY);
     const n = lerp(
-      lerp(dot(xi, yi, fx, fy), dot(xi + 1, yi, fx - 1, fy), u),
-      lerp(dot(xi, yi + 1, fx, fy - 1), dot(xi + 1, yi + 1, fx - 1, fy - 1), u),
+      lerp(dot(x0, y0, fx, fy), dot(x1, y0, fx - 1, fy), u),
+      lerp(dot(x0, y1, fx, fy - 1), dot(x1, y1, fx - 1, fy - 1), u),
       w,
     );
     return n * Math.SQRT2;
@@ -187,8 +203,9 @@ export interface WorleyResult {
 }
 
 /** One jittered feature point per cell; `jitter` in [0, 1]. */
-export function worley2(seed: number, period = 0, jitter = 1): (x: number, y: number) => WorleyResult {
+export function worley2(seed: number, period = 0, jitter = 1, periodY = period): (x: number, y: number) => WorleyResult {
   checkPeriod(period);
+  checkPeriod(periodY);
   const s = seed >>> 0;
   const j = Math.min(1, Math.max(0, jitter));
   return (x, y) => {
@@ -201,7 +218,7 @@ export function worley2(seed: number, period = 0, jitter = 1): (x: number, y: nu
       for (let ox = -1; ox <= 1; ox++) {
         const cx = xi + ox;
         const cy = yi + oy;
-        const h = hash2(s, wrap(cx, period), wrap(cy, period));
+        const h = hash2(s, wrap(cx, period), wrap(cy, periodY));
         const px = cx + 0.5 + (((h & 0xffff) / 0xffff) - 0.5) * j;
         const py = cy + 0.5 + (((h >>> 16) / 0xffff) - 0.5) * j;
         const dx = px - x;
