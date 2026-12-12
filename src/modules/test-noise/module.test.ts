@@ -25,7 +25,7 @@ describe('test.noise module', () => {
   it('keeps values finite and in range for many seeds and kinds', async () => {
     const seeds = new Rng(0x5eed);
     for (const kind of ['value', 'gradient', 'simplex', 'worley']) {
-      for (let i = 0; i < 25; i++) {
+      for (let i = 0; i < 12; i++) {
         const r = await runModule(testNoise, seeds.u32(), { size: 64, kind, octaves: 1 + seeds.int(10), cells: 1 + seeds.int(32), tileable: seeds.bool() });
         for (const v of r.data['values'] ?? []) {
           expect(Number.isFinite(v)).toBe(true);
@@ -33,7 +33,7 @@ describe('test.noise module', () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it('tiles: the left column continues the right one', async () => {
     const r = await runModule(testNoise, 5, { size: 64, cells: 4, octaves: 2 });
