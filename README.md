@@ -6,7 +6,7 @@ aucun service extérieur.
 
 ## Installer sur le téléphone
 
-1. Ouvrir **https://aegis-ops-tech.github.io/clap/** dans Chrome (Android) ou
+1. Ouvrir **https://aegis-ops-tech.github.io/Clap/** dans Chrome (Android) ou
    Safari (iPhone).
 2. Android : menu ⋮ → « Ajouter à l'écran d'accueil » (ou « Installer
    l'application »). iPhone : bouton Partager → « Sur l'écran d'accueil ».

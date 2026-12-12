@@ -36,7 +36,7 @@ Vérification (fin de bloc) :
 - Captures 390 / 1366 / 1920 px faites.
 
 Reste à faire / limites :
-- Pas encore de dépôt GitHub ni d'hébergement : l'application ne peut pas encore être installée sur le téléphone (voir SPEC § 8, Q3).
+- En ligne sur https://aegis-ops-tech.github.io/Clap/ (GitHub Pages), publié par GitHub Actions seulement si `pnpm check` et `pnpm e2e` passent.
 - Les écrans sont vides : ils seront remplis bloc par bloc.
 - Le tiroir de réglages sur téléphone (SPEC § 2.2) arrivera avec les premiers réglages (bloc 1 ou 2).
 - Captures de référence comparées automatiquement (SPEC § 4) : à partir du bloc 2.
