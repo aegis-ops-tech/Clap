@@ -6,9 +6,19 @@ Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `
 
 | Paquet | Version | Licence | Usage |
 | --- | --- | --- | --- |
+| @codemirror/autocomplete | 6.20.4 | MIT | application |
+| @codemirror/commands | 6.11.2 | MIT | application |
+| @codemirror/language | 6.13.1 | MIT | application |
+| @codemirror/state | 6.7.6 | MIT | application |
+| @codemirror/streamparser | 6.0.0 | MIT | application |
+| @codemirror/view | 6.44.3 | MIT | application |
 | @jridgewell/resolve-uri | 3.1.3 | MIT | outil de développement |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT | outil de développement |
 | @jridgewell/trace-mapping | 0.3.31 | MIT | outil de développement |
+| @lezer/common | 1.5.7 | MIT | application |
+| @lezer/highlight | 1.2.5 | MIT | application |
+| @lezer/lr | 1.4.13 | MIT | application |
+| @marijn/find-cluster-break | 1.0.4 | MIT | application |
 | @oxc-project/types | 0.161.0 | MIT | outil de développement |
 | @playwright/test | 1.63.0 | Apache-2.0 | outil de développement |
 | @rolldown/pluginutils | 1.1.2 | MIT | outil de développement |
@@ -23,6 +33,7 @@ Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `
 | @vitest/spy | 5.1.2 | MIT | outil de développement |
 | assertion-error | 2.0.1 | MIT | outil de développement |
 | chai | 6.3.0 | MIT | outil de développement |
+| crelt | 1.0.7 | MIT | application |
 | csstype | 3.2.4 | MIT | outil de développement |
 | detect-libc | 2.1.2 | Apache-2.0 | outil de développement |
 | es-module-lexer | 2.3.2 | MIT | outil de développement |
@@ -45,6 +56,7 @@ Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `
 | scheduler | 0.28.0 | MIT | application |
 | source-map-js | 1.3.0 | BSD-3-Clause | outil de développement |
 | std-env | 4.3.0 | MIT | outil de développement |
+| style-mod | 4.1.5 | MIT | application |
 | tinybench | 6.2.5 | MIT | outil de développement |
 | tinyexec | 1.5.1 | MIT | outil de développement |
 | tinyglobby | 0.2.17 | MIT | outil de développement |
@@ -52,4 +64,5 @@ Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `
 | undici-types | 6.21.0 | MIT | outil de développement |
 | vite | 8.4.2 | MIT | outil de développement |
 | vitest | 5.1.2 | MIT | outil de développement |
+| w3c-keyname | 2.2.8 | MIT | application |
 | why-is-node-running | 3.2.1 | MIT | outil de développement |
