@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement, type PointerEvent } from 'react';
+import { lazy, Suspense, useRef, useState, type ReactElement, type PointerEvent } from 'react';
 import { Icon } from './app/icons.tsx';
 import { blocksLabel, SECTIONS, sectionById, type SectionId } from './app/nav.ts';
 import type { UpdateHandle } from './app/serviceWorker.ts';
@@ -17,6 +17,9 @@ import { SeedField } from './ui/SeedField.tsx';
 import { SettingsForm } from './ui/SettingsForm.tsx';
 
 type View = 'section' | 'projects' | 'device';
+
+// The screenplay editor (CodeMirror) loads only when the section opens.
+const StoryScreen = lazy(() => import('./ui/story/StoryScreen.tsx').then((m) => ({ default: m.StoryScreen })));
 
 function ThemeChoice({ preference, onChange }: { preference: ThemePreference; onChange: (p: ThemePreference) => void }): ReactElement {
   return (
@@ -133,11 +136,13 @@ export function App({ update }: { update: UpdateHandle | null }): ReactElement {
   const wide = useIsWide();
   const section = sectionById(current);
   const showEngine = view === 'section' && current === 'create';
+  const showStory = view === 'section' && current === 'story' && api.current !== null;
+  const [inspectorSlot, setInspectorSlot] = useState<HTMLDivElement | null>(null);
 
   const settings = showEngine ? <EngineSettings api={api} seedLocked={seedLocked} setSeedLocked={setSeedLocked} /> : null;
 
   return (
-    <div className={showEngine && !wide ? 'shell with-drawer' : 'shell'}>
+    <div className={['shell', showEngine && !wide ? 'with-drawer' : '', showStory ? 'story-mode' : ''].filter(Boolean).join(' ')}>
       <header className="topbar">
         <div className="brand">
           <Icon name="logo" />
@@ -209,7 +214,12 @@ export function App({ update }: { update: UpdateHandle | null }): ReactElement {
       <main className="stage" aria-labelledby={view === 'section' ? 'section-title' : `${view}-title`}>
         {view === 'projects' && <ProjectsScreen api={api} onOpened={() => setView('section')} />}
         {view === 'device' && <DeviceScreen services={api.services} />}
-        {view === 'section' && (
+        {showStory && api.current && (
+          <Suspense fallback={<p className="muted">Ouverture de l’éditeur…</p>}>
+            <StoryScreen key={api.current.id} api={api} project={api.current} wide={wide} inspector={inspectorSlot} />
+          </Suspense>
+        )}
+        {view === 'section' && !showStory && (
           <>
             {api.error && (
               <p role="alert" className="error-box">
@@ -236,10 +246,11 @@ export function App({ update }: { update: UpdateHandle | null }): ReactElement {
       </main>
 
       <aside className="inspector" aria-label="Réglages">
-        <h2>Réglages</h2>
+        <h2>{showStory ? 'Fiche' : 'Réglages'}</h2>
         {wide && settings}
-        <ThemeChoice preference={preference} onChange={setPreference} />
-        {!showEngine && <p className="muted">Les réglages de chaque module apparaîtront ici.</p>}
+        <div ref={setInspectorSlot} />
+        {!showStory && <ThemeChoice preference={preference} onChange={setPreference} />}
+        {!showEngine && !showStory && <p className="muted">Les réglages de chaque module apparaîtront ici.</p>}
       </aside>
 
       {showEngine && !wide && (

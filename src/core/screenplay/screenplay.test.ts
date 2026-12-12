@@ -162,3 +162,14 @@ describe('story analysis', () => {
     expect(readStory(undefined)).toEqual(emptyStory());
   });
 });
+
+describe('emotion words offered by the editor', () => {
+  it('every label, as typed in an indication, is recognised', () => {
+    for (const e of EMOTIONS) {
+      const [part] = readIndication(e.label.toLocaleLowerCase('fr-FR'));
+      expect(part?.emotion, e.label).toBe(e.id);
+      const [strong] = readIndication(`très ${e.label.toLocaleLowerCase('fr-FR')}`);
+      expect(strong?.intensity, e.label).toBe(0.85);
+    }
+  });
+});

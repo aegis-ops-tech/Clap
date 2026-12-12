@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyStory, newCharacter } from '../core/screenplay/context.ts';
+import { EXAMPLE_SCREENPLAY } from '../core/screenplay/samples.ts';
 import { Autosaver } from './autosave.ts';
 import { projectFingerprint, type Project } from './project.ts';
 import { ProjectError, ProjectRepository } from './repository.ts';
@@ -68,6 +70,21 @@ describe('ProjectRepository', () => {
     expect(back.id).toBe(p.id);
     expect(await projectFingerprint(back)).toBe(before);
     expect(await repo.readFile(Object.keys(back.files)[0] as string)).toEqual(bytes('\xff\xd8 fake jpeg'));
+  });
+
+  it('keeps the screenplay, cursor and sheets through export and import', async () => {
+    const { repo } = makeRepo();
+    const p = await repo.create('Histoire');
+    const story = emptyStory();
+    story.screenplay = { text: EXAMPLE_SCREENPLAY.replaceAll('\n', '\r\n'), selection: { anchor: 42, head: 50 } };
+    story.context.characters.push(newCharacter('c1', 'Renard'));
+    const saved = await repo.save({ ...(await repo.require(p.id)), story });
+    const before = await projectFingerprint(saved);
+    const archive = await repo.exportArchive(p.id);
+    await repo.delete(p.id);
+    const back = await repo.importArchive(archive);
+    expect(back.story).toEqual(story);
+    expect(await projectFingerprint(back)).toBe(before);
   });
 
   it('gives a new id when importing a project that already exists', async () => {

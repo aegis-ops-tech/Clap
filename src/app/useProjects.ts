@@ -28,6 +28,11 @@ export interface ProjectsApi {
   importArchive(bytes: Uint8Array): Promise<Project>;
   /** Changes the open project; saved automatically. */
   update(change: (p: Project) => Project): void;
+  /**
+   * Registers a function that sends edits still waiting in a component
+   * (the screenplay editor). It runs before every save that must not wait.
+   */
+  registerFlush(fn: () => void): () => void;
 }
 
 function readLast(): string | null {
@@ -100,6 +105,22 @@ export function useProjects(): ProjectsApi {
     return saver;
   });
 
+  const [flushers] = useState(() => new Set<() => void>());
+  const registerFlush = useCallback(
+    (fn: () => void) => {
+      flushers.add(fn);
+      return () => {
+        flushers.delete(fn);
+      };
+    },
+    [flushers],
+  );
+  /** Pending component edits first, then the project. */
+  const flushAll = useCallback((): Promise<void> => {
+    for (const f of flushers) f();
+    return autosaver.flush();
+  }, [flushers, autosaver]);
+
   const refresh = useCallback(async (s: Services) => setProjects(await s.repo.list()), []);
 
   const show = useCallback((p: Project | null) => {
@@ -132,7 +153,7 @@ export function useProjects(): ProjectsApi {
 
   // Save right away when the page is hidden or closed.
   useEffect(() => {
-    const flush = (): void => void autosaver.flush();
+    const flush = (): void => void flushAll();
     const onVisibility = (): void => {
       if (document.visibilityState === 'hidden') flush();
     };
@@ -142,7 +163,7 @@ export function useProjects(): ProjectsApi {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [autosaver]);
+  }, [flushAll]);
 
   const guard = useCallback(async <T,>(fn: (s: Services) => Promise<T>): Promise<T> => {
     const s = await getServices();
@@ -164,32 +185,32 @@ export function useProjects(): ProjectsApi {
     saveState,
     open: (id) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         show(await s.repo.require(id));
       }),
     create: (name) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         const p = await s.repo.create(name);
         await refresh(s);
         show(p);
       }),
     rename: (id, name) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         const p = await s.repo.rename(id, name);
         if (currentRef.current?.id === id) show(p);
         await refresh(s);
       }),
     duplicate: (id) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         await s.repo.duplicate(id);
         await refresh(s);
       }),
     remove: (id) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         const wasOpen = currentRef.current?.id === id;
         if (wasOpen) {
           // Edits made from now on belong to a project being deleted.
@@ -206,7 +227,7 @@ export function useProjects(): ProjectsApi {
       }),
     exportArchive: (id) =>
       guard(async (s) => {
-        await autosaver.flush();
+        await flushAll();
         return s.repo.exportArchive(id);
       }),
     importArchive: (bytes) =>
@@ -225,6 +246,7 @@ export function useProjects(): ProjectsApi {
       setSaveState('pending');
       autosaver.schedule(next);
     },
+    registerFlush,
   };
   return api;
 }

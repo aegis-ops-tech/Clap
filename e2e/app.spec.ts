@@ -43,7 +43,7 @@ test('switching sections updates the page', async ({ page }) => {
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
   }
   await page.getByRole('button', { name: 'Scénario', exact: true }).click();
-  await expect(page.getByText('Arrive aux blocs 1 et 8.')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Texte du scénario' })).toBeVisible();
 });
 
 test('touch targets are at least 44 px tall', async ({ page }) => {

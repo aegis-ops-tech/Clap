@@ -1,6 +1,7 @@
 /** The project document stored in IndexedDB and exported in .clap files. */
 import type { ProjectGraph } from '../core/graph/graph.ts';
 import { sha256 } from '../core/hash/sha256.ts';
+import { readStory, type Story } from '../core/screenplay/context.ts';
 import { canonicalJson, type JsonValue } from '../core/settings/schema.ts';
 
 export const PROJECT_FORMAT = 1;
@@ -24,6 +25,8 @@ export interface Project {
   seed: number;
   graph: ProjectGraph;
   files: Record<string, ProjectFile>;
+  /** Screenplay and context sheets (block 1b); absent in older projects. */
+  story?: Story;
 }
 
 export interface ProjectSummary {
@@ -102,5 +105,6 @@ export function parseProject(raw: unknown): Project {
     seed: (p['seed'] as number) >>> 0,
     graph: graph as ProjectGraph,
     files: files as Record<string, ProjectFile>,
+    ...(p['story'] === undefined ? {} : { story: readStory(p['story']) }),
   };
 }

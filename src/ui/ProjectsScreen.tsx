@@ -1,19 +1,9 @@
 import { useId, useRef, useState, type ReactElement } from 'react';
+import { download } from '../app/download.ts';
 import { fileName, formatDate } from '../app/format.ts';
 import type { ProjectsApi } from '../app/useProjects.ts';
 import { NAME_MAX, type ProjectSummary } from '../storage/project.ts';
 import { ARCHIVE_EXTENSION } from '../storage/repository.ts';
-
-function download(bytes: Uint8Array<ArrayBuffer>, name: string): void {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 /** Errors are shown by the projects hook; here they are only swallowed. */
 function run(fn: () => Promise<unknown>): void {
@@ -81,7 +71,7 @@ function ProjectRow({ p, api, isOpen, onOpened }: { p: ProjectSummary; api: Proj
           <button type="button" className="button" onClick={() => run(() => api.duplicate(p.id))}>
             Dupliquer
           </button>
-          <button type="button" className="button" onClick={() => run(async () => download(await api.exportArchive(p.id), fileName(p.name, ARCHIVE_EXTENSION)))}>
+          <button type="button" className="button" onClick={() => run(async () => download(await api.exportArchive(p.id), fileName(p.name, ARCHIVE_EXTENSION), 'application/zip'))}>
             Exporter
           </button>
           <button type="button" className="button" onClick={() => setConfirmDelete(true)}>
