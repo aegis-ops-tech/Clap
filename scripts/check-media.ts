@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findForbiddenMedia, isIgnoredDir } from './media-policy.ts';
@@ -17,7 +18,21 @@ function walk(dir: string, prefix = ''): string[] {
 
 const allowFile = 'docs/media-allowlist.json';
 const allowlist = existsSync(allowFile) ? (JSON.parse(readFileSync(allowFile, 'utf8')) as { files: string[] }).files : [];
-const files = walk('.');
+/**
+ * Files that belong to the repository: tracked or addable (not ignored).
+ * Build outputs and nested repositories (seen by git as one "dir/" entry)
+ * are left out. Without git, the whole tree is walked.
+ */
+function repositoryFiles(): string[] {
+  try {
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return [...new Set(out.split('\0').filter((f) => f !== '' && !f.endsWith('/') && existsSync(f)))];
+  } catch {
+    return walk('.');
+  }
+}
+
+const files = repositoryFiles();
 const bad = findForbiddenMedia(files, allowlist);
 if (bad.length > 0) {
   console.error(`Media check failed: ${bad.length} media file(s) in the repository:`);
