@@ -5,7 +5,7 @@ const pkg = (name: string, license: string, shipped = false): PackageLicense => 
 
 describe('license policy', () => {
   it('accepts every license named in CLAUDE.md', () => {
-    const ok = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'MPL-2.0'].map((l) => pkg(`p-${l}`, l));
+    const ok = ['MIT', 'Apache-2.0', '0BSD', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'MPL-2.0'].map((l) => pkg(`p-${l}`, l));
     expect(checkLicenses(ok)).toEqual([]);
   });
 
@@ -24,6 +24,7 @@ describe('license policy', () => {
   it('accepts OFL only for font packages', () => {
     expect(checkLicenses([pkg('@fontsource/inter', 'OFL-1.1')])).toEqual([]);
     expect(checkLicenses([pkg('some-lib', 'OFL-1.1')])).toHaveLength(1);
+    expect(checkLicenses([pkg('@fontsource/roboto', 'Apache-2.0')])).toEqual([]);
   });
 
   it('honours an exception only for the exact name, version and license approved', () => {

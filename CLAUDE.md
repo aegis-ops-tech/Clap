@@ -9,9 +9,13 @@ entièrement sur l'appareil, hors ligne : téléphone, portable, bureau.
 - Aucun modèle d'IA et aucun service payant dans l'application.
 - Aucun média tiers dans le dépôt (image, texture, modèle 3D, son).
   Tout est calculé par notre code. Seuls mes fichiers s'importent.
-- Dépendances : licences MIT, Apache-2.0, BSD, ISC ou MPL-2.0 ;
-  polices OFL. Liste dans docs/LICENSES.md, contrôle dans pnpm check.
+- Dépendances : licences MIT, Apache-2.0, BSD (dont 0BSD), ISC ou MPL-2.0 ;
+  polices libres de droits (OFL, Apache-2.0, MIT…). Liste dans
+  docs/LICENSES.md, contrôle dans pnpm check.
 - Ne copie aucun code ni shader dont la licence n'est pas établie.
+
+## Navigateurs de référence
+Chrome sur le téléphone ; Microsoft Edge et Google Chrome sur ordinateur.
 
 ## Pile
 TypeScript strict, Vite, React, Three.js (WebGPU, repli WebGL 2),

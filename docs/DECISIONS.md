@@ -2,6 +2,15 @@
 
 Chaque choix important, avec sa raison. Le plus récent en haut.
 
+## 2026-12-12 — Réponses de l'utilisateur
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Navigateurs | Chrome (téléphone), Edge et Chrome (ordinateur) : Chromium est la référence | Réponse de l'utilisateur. Les tests e2e tournent déjà sur Chromium. |
+| 0BSD | Ajoutée aux licences autorisées | L'utilisateur accepte toute licence libre de droits ; 0BSD est une variante BSD sans aucune condition. |
+| Polices | Toute police libre de droits (OFL, Apache-2.0, MIT…) | Réponse de l'utilisateur ; CLAUDE.md mis à jour. |
+| Durée des films | Pas de maximum ; temps d'export estimé d'après la moyenne constatée sur l'appareil | Réponse de l'utilisateur (SPEC § 5.4). |
+
 ## 2026-12-12 — Bloc 0
 
 | Sujet | Choix | Raison |
@@ -17,7 +26,7 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | CSP | Balise `<meta>` ajoutée seulement à la construction ; tout vient de `'self'` (plus `data:` et `blob:` pour les images, médias et workers) | Le serveur de développement a besoin de scripts en ligne et d'un websocket. Les tests e2e tournent sur la version construite. |
 | Garde-fou e2e | Chaque test échoue si : requête vers une autre origine, violation de CSP, erreur dans la console, exception | Deux filets : la CSP bloque dans le navigateur, l'interception Playwright attrape ce qui passerait sans CSP. Des tests prouvent que chacun réagit. |
 | Licences (collecte) | Une ligne par (paquet, version, licence) ; les paquets propres à un système (`os`/`cpu` dans leur package.json, ex. `fsevents`) sont contrôlés mais pas listés dans LICENSES.md | Une version sous une autre licence ne peut plus échapper au contrôle ; `pnpm check` donne le même résultat sur Linux, Mac et Windows (trouvé par le reviewer et /code-review). |
-| Licences | Liste stricte : MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; OFL-1.1 pour les paquets de polices seulement. Exceptions dans `docs/license-exceptions.json` (vide), avec nom, version, licence et date d'accord | Règle de CLAUDE.md. 0BSD n'est pas accepté d'office (variante BSD non citée) : à demander si besoin. |
+| Licences | Liste stricte : MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; OFL-1.1 pour les paquets de polices seulement. Exceptions dans `docs/license-exceptions.json` (vide), avec nom, version, licence et date d'accord | Règle de CLAUDE.md. 0BSD ajouté ensuite (voir plus haut). |
 | Médias | `pnpm media` refuse tout fichier image, son, vidéo, 3D ou police dans le dépôt, sauf liste blanche `docs/media-allowlist.json` (vide) | Règle de CLAUDE.md. |
 | Hook Stop | `.claude/hooks/stop-check.sh` lance `pnpm check` à la fin de chaque tour de Claude Code et le bloque si ça échoue | Prompt du bloc 0. Protection contre la boucle infinie via `stop_hook_active`. |
 | Polices de l'interface | Polices du système pour le bloc 0 | Rien à télécharger. Les polices OFL des titres arrivent au bloc 10. |

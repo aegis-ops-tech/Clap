@@ -1,18 +1,19 @@
 /**
- * License policy of CLAUDE.md: MIT, Apache-2.0, BSD, ISC or MPL-2.0 for code;
- * OFL for fonts only. Anything else needs a written approval recorded in
+ * License policy of CLAUDE.md: MIT, Apache-2.0, BSD (incl. 0BSD), ISC or
+ * MPL-2.0 for code; fonts may also be OFL. Anything else needs a written approval recorded in
  * docs/license-exceptions.json.
  */
 export const ALLOWED_LICENSES: ReadonlySet<string> = new Set([
   'MIT',
   'Apache-2.0',
+  '0BSD',
   'BSD-2-Clause',
   'BSD-3-Clause',
   'ISC',
   'MPL-2.0',
 ]);
 
-/** OFL is accepted for font packages only. */
+/** OFL is accepted for font packages only (fonts may also use any license above). */
 export const FONT_LICENSES: ReadonlySet<string> = new Set(['OFL-1.1']);
 
 export interface PackageLicense {
@@ -165,7 +166,7 @@ export function renderLicensesMarkdown(pkgs: readonly PackageLicense[]): string 
     '# Licences des dépendances',
     '',
     'Fichier généré par `pnpm licenses:write` ; contrôlé par `pnpm check`.',
-    'Licences autorisées : MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; OFL-1.1 pour les polices.',
+    'Licences autorisées : MIT, Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; polices : OFL-1.1 en plus.',
     'Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `fsevents`…) sont contrôlés mais pas listés.',
     '',
     '| Paquet | Version | Licence | Usage |',

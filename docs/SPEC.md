@@ -1,6 +1,6 @@
 # Clap — Cahier des charges
 
-Statut : **brouillon v0.2** (2026-12-12), aligné sur le document « Studio
+Statut : **v0.3** (2026-12-12), aligné sur le document « Studio
 vidéo autonome — prompts pour Claude Code ». Les passages marqués ❓
 attendent une décision (voir § 8).
 
@@ -71,9 +71,13 @@ des génomes : c'est un petit fichier.
 
 | Classe | Largeur de test | Navigateurs | Objectif |
 |---|---|---|---|
-| Téléphone | 390 px | ❓ votre téléphone (Q1) | Aperçu à 30 images/s en qualité moyenne |
-| Portable | 1366 px | Chrome, Edge, Firefox, Safari récents | Aperçu à 60 images/s en qualité moyenne |
-| Bureau | 1920 px | idem | Aperçu à 60 images/s en haute qualité |
+| Téléphone | 390 px | **Chrome** (❓ Android ou iPhone, Q1) | Aperçu à 30 images/s en qualité moyenne |
+| Portable | 1366 px | **Microsoft Edge et Google Chrome** | Aperçu à 60 images/s en qualité moyenne |
+| Bureau | 1920 px | **Microsoft Edge et Google Chrome** | Aperçu à 60 images/s en haute qualité |
+
+Navigateurs de référence : Chrome et Edge (moteur Chromium). Firefox et
+Safari ne sont pas visés en priorité, mais les replis du tableau ci-dessous
+restent en place pour eux.
 
 Fonctions détectées à l'exécution, avec repli :
 
@@ -447,6 +451,14 @@ fichier vidéo.
 - Trajectoires par points clés : travelling, orbite, panoramique, zoom,
   léger tremblement (calculé à partir de la graine).
 - Formats 16:9, 9:16 et 1:1 ; durée ; 30 images par seconde.
+- **Durée et temps de production** : pas de durée maximale fixée. Avant
+  chaque export, Clap affiche le temps estimé, calculé d'après le **temps
+  moyen constaté sur cet appareil** (moyenne des derniers exports, en
+  secondes de calcul par seconde de film, pour chaque résolution).
+  Pendant l'export : progression et temps restant.
+- **Résolutions proposées** : 720p par défaut sur téléphone ; 1080p par
+  défaut sur ordinateur ; 4K proposé seulement si l'encodeur de l'appareil
+  l'accepte.
 - Rendu **image par image**, indépendant de la vitesse de l'appareil,
   encodé avec WebCodecs et Mediabunny.
 
@@ -482,6 +494,8 @@ fichier vidéo.
 - Annulation : aucun fichier partiel laissé.
 - Mémoire : les images sont encodées au fil de l'eau, jamais toutes en
   mémoire.
+- Estimation : après trois exports simulés de durées connues, le temps
+  estimé du suivant suit la moyenne constatée.
 - Sur votre téléphone : export 720p de 10 s sans plantage ; le fichier se
   lit dans la galerie.
 
@@ -699,8 +713,9 @@ l'export.
 
 #### Montage
 
-**Rôle.** Timeline : couper, réordonner, superposer, **titres (polices OFL
-incluses)**, fondus, correction des couleurs. Import des vidéos, photos et
+**Rôle.** Timeline : couper, réordonner, superposer, **titres (polices
+libres de droits incluses : OFL, Apache-2.0, MIT…)**, fondus, correction des
+couleurs. Import des vidéos, photos et
 sons de l'utilisateur.
 
 **À l'écran.**
@@ -815,32 +830,31 @@ Vérification à la fin de chaque bloc : voir CLAUDE.md, section
 
 ## 8. Points incertains et questions
 
+### Réponses reçues (2026-12-12)
+
+| Question | Réponse | Conséquence |
+|---|---|---|
+| Navigateurs | Chrome sur le téléphone ; Microsoft Edge et Google Chrome sur ordinateur | Chromium est la référence (§ 2.1) ; WebGPU et WebCodecs y sont disponibles, les replis restent. |
+| Durée des films | Temps de production correct, d'après le temps moyen constaté | Pas de durée maximale ; estimation fondée sur la moyenne mesurée sur l'appareil (§ 5.4). |
+| Polices | Tout ce qui est libre de droits | Polices sous OFL, Apache-2.0, MIT… acceptées. |
+| Licences | Libres de droits | 0BSD (variante BSD sans aucune condition) ajoutée à la liste. |
+| Agent reviewer | Créé au bloc 0 | `.claude/agents/reviewer.md`. |
+
 ### Questions encore ouvertes
 
-**Q1. Votre téléphone** : modèle et navigateur (Safari sur iPhone ou Chrome
-sur Android) ? Il fixe la « qualité moyenne » et les replis d'export.
-
-**Q2. Licences des outils de développement** : règle stricte pour ce qui est
-livré dans l'application, et exceptions validées une à une pour les seuls
-outils de développement (`caniuse-lite` en CC-BY-4.0, `argparse` en
-Python-2.0, paquets en BlueOak-1.0.0…) ? Ou règle stricte partout ?
+**Q1. Votre téléphone est-il un Android ou un iPhone ?** Sur iPhone, Chrome
+utilise le moteur de Safari, avec moins de fonctions (encodage vidéo, 3D) :
+les replis et la « qualité moyenne » en dépendent.
 
 **Q3. Dépôt GitHub** : à rattacher (`propriétaire/dépôt`) une fois votre
-compte relié et le dépôt privé créé.
+compte relié et le dépôt créé ; public si GitHub Pages sert à l'installer.
 
-**Q4. Reproductibilité entre appareils** : votre document demande « même
-graine, mêmes échantillons sur le même appareil ». Je retiens cette
-garantie pour tout (§ 3.4). Un projet rouvert sur un autre appareil pourra
-donc différer très légèrement. Cela vous convient-il ?
+**Q4. Reproductibilité** : « mêmes résultats sur le même appareil » (§ 3.4)
+est retenu ; un projet rouvert sur un autre appareil peut différer très
+légèrement.
 
-**Q5. Durée des films** : durée maximale visée (1 min ? 10 min ?) et
-résolution maximale (720p, 1080p, 4K) ? Cela fixe la mémoire et le stockage
-à prévoir sur téléphone.
-
-**Q6. Police des titres** : je propose deux ou trois polices OFL embarquées
-(par exemple une sans empattement, une avec empattement, une manuscrite),
-dont les fichiers seront listés dans `docs/LICENSES.md`. Avez-vous des
-préférences ?
+**Q5. Résolution maximale** : je propose 720p par défaut sur téléphone,
+1080p sur ordinateur, 4K si l'appareil le permet (§ 5.4).
 
 ### Incertitudes techniques (à vérifier pendant les blocs)
 
@@ -849,9 +863,9 @@ préférences ?
 - **Matériaux Three.js** : il faudra sans doute écrire les matériaux avec le
   langage de nœuds de Three.js (TSL) pour qu'ils marchent avec WebGPU et
   WebGL 2 ; à confirmer dans la documentation officielle.
-- **Son du MP4 sur iPhone** : AAC est le plus sûr pour la lecture, mais
-  l'encodeur AAC n'existe pas partout ; Opus dans MP4 n'est pas lu par tous
-  les lecteurs. À vérifier au bloc 4 sur votre téléphone.
+- **Son du MP4** : AAC est le plus sûr pour la lecture, mais l'encodeur AAC
+  n'existe pas partout ; Opus dans MP4 n'est pas lu par tous les lecteurs.
+  À vérifier au bloc 4 sur votre téléphone.
 - **Stockage sur iPhone** : données effacées après plusieurs semaines sans
   utilisation si le stockage persistant n'est pas accordé.
 - **Mémoire sur téléphone** : rendu + encodage + décor lourd ; mesuré au

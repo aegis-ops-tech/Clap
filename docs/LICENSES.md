@@ -1,7 +1,7 @@
 # Licences des dépendances
 
 Fichier généré par `pnpm licenses:write` ; contrôlé par `pnpm check`.
-Licences autorisées : MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; OFL-1.1 pour les polices.
+Licences autorisées : MIT, Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0 ; polices : OFL-1.1 en plus.
 Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `fsevents`…) sont contrôlés mais pas listés.
 
 | Paquet | Version | Licence | Usage |
