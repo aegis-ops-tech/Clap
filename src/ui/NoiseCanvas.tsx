@@ -42,28 +42,32 @@ export function NoiseCanvas({ resource }: { resource: Resource }): ReactElement 
     canvas.height = side;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    // Display only: stretch the contrast to the field's own range.
+    // Only the points shown are read (512 × 512, not the whole field, which
+    // can be 4 million values): a 2048 px field stays light to draw.
+    const shown = new Float32Array(side * side);
     let min = Infinity;
     let max = -Infinity;
-    for (const v of values) {
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-    const scale = max > min ? 255 / (max - min) : 0;
-    const img = ctx.createImageData(side, side);
-    const px = img.data;
     for (let y = 0; y < side; y++) {
       const row = Math.floor(y * step) * width;
       for (let x = 0; x < side; x++) {
         const v = values[row + Math.floor(x * step)] as number;
-        const i = Math.round((v - min) * scale) | 0;
-        const li = Math.min(255, Math.max(0, i)) * 3;
-        const o = (y * side + x) * 4;
-        px[o] = LUT[li] as number;
-        px[o + 1] = LUT[li + 1] as number;
-        px[o + 2] = LUT[li + 2] as number;
-        px[o + 3] = 255;
+        shown[y * side + x] = v;
+        if (v < min) min = v;
+        if (v > max) max = v;
       }
+    }
+    // Display only: stretch the contrast to the range shown.
+    const scale = max > min ? 255 / (max - min) : 0;
+    const img = ctx.createImageData(side, side);
+    const px = img.data;
+    for (let k = 0; k < shown.length; k++) {
+      const i = Math.round(((shown[k] as number) - min) * scale) | 0;
+      const li = Math.min(255, Math.max(0, i)) * 3;
+      const o = k * 4;
+      px[o] = LUT[li] as number;
+      px[o + 1] = LUT[li + 1] as number;
+      px[o + 2] = LUT[li + 2] as number;
+      px[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
   }, [resource]);
