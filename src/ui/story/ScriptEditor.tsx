@@ -5,10 +5,11 @@
  * ProjectsApi.registerFlush).
  */
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
-import { EditorSelection, type EditorState } from '@codemirror/state';
+import { EditorSelection } from '@codemirror/state';
 import { EditorView, type ViewUpdate } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react';
-import { createState, insertAction, insertDialogue, insertEmotion, insertScene, insertTransition, lineBreakOf, type Names } from './editor.ts';
+import type { LineType } from '../../core/screenplay/parse.ts';
+import { createState, insertAction, insertDialogue, insertEmotion, insertScene, insertTransition, lineBreakOf, separatorCompartment, separatorFor, setLineTypes, type Names } from './editor.ts';
 
 export interface ScriptSnapshot {
   text: string;
@@ -20,8 +21,16 @@ export interface ScriptEditorHandle {
   flush(): void;
   /** Current text, including changes not sent yet. */
   snapshot(): ScriptSnapshot;
-  /** Replaces the whole text (can be undone). */
-  replace(text: string, cursor?: number): void;
+  /**
+   * Replaces the whole text (can be undone), cursor at the start of
+   * `cursorLine` (0-based). Text with other line endings than the current
+   * one switches the editor to them, keeping the undo history.
+   */
+  replace(text: string, cursorLine?: number): void;
+  /** Line break of the text ("\n", "\r\n" or "\r"). */
+  lineBreak(): string;
+  /** Applies the worker's line types if they belong to the current text. */
+  setTypes(types: LineType[], version: number): void;
   /** Puts the cursor at the start of a line (0-based) and shows it. */
   gotoLine(line: number): void;
 }
@@ -32,6 +41,8 @@ export interface ScriptEditorProps {
   onChange: (s: ScriptSnapshot) => void;
   /** Line (0-based) of the cursor, as soon as it moves. */
   onCursor: (line: number) => void;
+  /** Every new text, at once (for the analysis worker), with its version. */
+  onText: (text: string, version: number) => void;
   handle: Ref<ScriptEditorHandle>;
   /** Shows the insertion bar (always on phones, on request elsewhere). */
   bar: boolean;
@@ -67,22 +78,20 @@ function useKeyboardInset(): void {
   }, []);
 }
 
-export function ScriptEditor({ initial, names, onChange, onCursor, handle, bar }: ScriptEditorProps): ReactElement {
+export function ScriptEditor({ initial, names, onChange, onCursor, onText, handle, bar }: ScriptEditorProps): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const callbacks = useRef({ onChange, onCursor });
+  const callbacks = useRef({ onChange, onCursor, onText });
+  const version = useRef(0);
   /** Read once, when the editor is created. */
   const start = useRef({ initial, names });
-  const make = useRef<(s: ScriptSnapshot) => EditorState>(() => {
-    throw new Error('editor not ready');
-  });
   const [depth, setDepth] = useState({ undo: 0, redo: 0 });
   useKeyboardInset();
 
   useEffect(() => {
-    callbacks.current = { onChange, onCursor };
-  }, [onChange, onCursor]);
+    callbacks.current = { onChange, onCursor, onText };
+  }, [onChange, onCursor, onText]);
 
   // Created once; the parent remounts the editor for another project.
   useEffect(() => {
@@ -93,6 +102,10 @@ export function ScriptEditor({ initial, names, onChange, onCursor, handle, bar }
       callbacks.current.onChange(snap(view.current));
     };
     const onUpdate = (u: ViewUpdate): void => {
+      if (u.docChanged) {
+        version.current++;
+        callbacks.current.onText(u.state.sliceDoc(), version.current);
+      }
       if (u.selectionSet || u.docChanged) {
         callbacks.current.onCursor(u.state.doc.lineAt(u.state.selection.main.head).number - 1);
         if (timer.current !== null) clearTimeout(timer.current);
@@ -100,10 +113,10 @@ export function ScriptEditor({ initial, names, onChange, onCursor, handle, bar }
       }
       if (u.docChanged || u.transactions.length) setDepth({ undo: undoDepth(u.state), redo: redoDepth(u.state) });
     };
-    make.current = (s) => createState({ ...s, names: start.current.names, onUpdate });
-    const v = new EditorView({ state: make.current(start.current.initial), parent: host.current as HTMLDivElement });
+    const v = new EditorView({ state: createState({ ...start.current.initial, names: start.current.names, onUpdate }), parent: host.current as HTMLDivElement });
     view.current = v;
     callbacks.current.onCursor(v.state.doc.lineAt(v.state.selection.main.head).number - 1);
+    callbacks.current.onText(v.state.sliceDoc(), version.current);
     return () => {
       flushNow();
       v.destroy();
@@ -119,17 +132,22 @@ export function ScriptEditor({ initial, names, onChange, onCursor, handle, bar }
       callbacks.current.onChange(snap(view.current));
     },
     snapshot: () => (view.current ? snap(view.current) : initial),
-    replace(text, cursor) {
+    replace(text, cursorLine) {
       const v = view.current;
       if (!v) return;
-      const pos = Math.min(cursor ?? v.state.selection.main.head, text.length);
-      if (v.state.lineBreak !== lineBreakOf(text)) {
-        // Other line endings: a fresh editor keeps them exactly.
-        v.setState(make.current({ text, selection: { anchor: pos, head: pos } }));
-        callbacks.current.onChange(snap(v));
-        return;
-      }
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text }, selection: EditorSelection.cursor(pos), scrollIntoView: true, userEvent: 'input.replace' });
+      // The separator first (no change to the history), then the text, split by it.
+      if (v.state.lineBreak !== lineBreakOf(text)) v.dispatch({ effects: separatorCompartment.reconfigure(separatorFor(text)) });
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text }, userEvent: 'input.replace' });
+      const doc = v.state.doc;
+      const line = cursorLine === undefined ? null : doc.line(Math.min(doc.lines, Math.max(1, cursorLine + 1)));
+      const pos = line ? line.from : Math.min(v.state.selection.main.head, doc.length);
+      v.dispatch({ selection: EditorSelection.cursor(pos), effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
+    },
+    lineBreak: () => view.current?.state.lineBreak ?? '\n',
+    setTypes(types, forVersion) {
+      const v = view.current;
+      if (!v || forVersion !== version.current) return;
+      v.dispatch({ effects: setLineTypes.of(types) });
     },
     gotoLine(line) {
       const v = view.current;

@@ -9,9 +9,10 @@ import { download } from '../../app/download.ts';
 import { fileName } from '../../app/format.ts';
 import { emptyHistory, freeId, record, redoStep, sheetName, storyOf, undoStep, withStory, type History } from '../../app/story.ts';
 import type { ProjectsApi } from '../../app/useProjects.ts';
-import { analyzeStory, findSheet, type Issue } from '../../core/screenplay/analyze.ts';
+import { findSheet, type Issue } from '../../core/screenplay/analyze.ts';
+import { StoryAnalyzer } from '../../workers/storyAnalyzer.ts';
 import { newCharacter, newPlace, type CharacterSheet, type PlaceSheet, type Story, type StoryContext } from '../../core/screenplay/context.ts';
-import { moveScene } from '../../core/screenplay/edit.ts';
+import { dominantEol, moveScene } from '../../core/screenplay/edit.ts';
 import { emotionLabel } from '../../core/screenplay/emotions.ts';
 import { exportFountain, exportText, importFountain, importText } from '../../core/screenplay/fountain.ts';
 import { dialogueAt, parseScreenplay, sceneAt, type Scene, type Screenplay } from '../../core/screenplay/parse.ts';
@@ -19,6 +20,7 @@ import { EXAMPLE_SCREENPLAY } from '../../core/screenplay/samples.ts';
 import type { Project } from '../../storage/project.ts';
 import { ScriptEditor, type ScriptEditorHandle, type ScriptSnapshot } from './ScriptEditor.tsx';
 import { CharacterForm, PlaceForm, UniverseForm, type Change } from './Sheets.tsx';
+import { sameLineBreaks } from './editor.ts';
 
 type Tab = 'script' | 'characters' | 'places' | 'universe';
 const TABS: readonly [Tab, string][] = [
@@ -96,12 +98,20 @@ function Outline({ play, current, onGo, onMove, draggable }: { play: Screenplay;
 
 /* ---------- things to check ---------- */
 
+/** Stable, unique key: sheet id, or kind + line + text (+ rank among equals). */
+function issueKey(issue: Issue, index: number, all: readonly Issue[]): string {
+  if ('id' in issue) return `${issue.kind}-${issue.id}`;
+  const base = `${issue.kind}-${issue.line}-${'name' in issue ? issue.name : issue.text}`;
+  const rank = all.slice(0, index).filter((o) => !('id' in o) && `${o.kind}-${o.line}-${'name' in o ? o.name : o.text}` === base).length;
+  return `${base}-${rank}`;
+}
+
 function Issues({ issues, onCreate, onGo, onShow }: { issues: Issue[]; onCreate: (kind: 'character' | 'place', name: string) => void; onGo: (line: number) => void; onShow: (tab: Tab) => void }): ReactElement {
   if (issues.length === 0) return <p className="muted">Rien à vérifier : chaque personnage et chaque lieu a sa fiche.</p>;
   return (
     <ul className="issues">
-      {issues.map((issue) => (
-        <li key={`${issue.kind}-${'line' in issue ? issue.line : ''}-${'name' in issue ? issue.name : issue.text}`}>
+      {issues.map((issue, i) => (
+        <li key={issueKey(issue, i, issues)}>
           <p>{issue.message}</p>
           <div className="row">
             {issue.kind === 'missing-character' && (
@@ -232,8 +242,10 @@ function CursorPanel({ play, line, ctx, setCtx, onCreate }: { play: Screenplay; 
   return <p className="muted">Placez le curseur dans une scène ou une réplique pour voir sa fiche.</p>;
 }
 
+const EMPTY_PLAY: Screenplay = { format: 1, title: {}, sequences: [], preamble: [], scenes: [], lines: [] };
+
 export function StoryScreen({ api, project, wide, inspector }: { api: ProjectsApi; project: Project; wide: boolean; inspector: HTMLElement | null }): ReactElement {
-  const story = storyOf(project);
+  const story = useMemo(() => storyOf(project), [project]);
   const [tab, setTab] = useState<Tab>('script');
   const [panel, setPanel] = useState<'outline' | 'issues' | null>(null);
   const [cursorLine, setCursorLine] = useState(0);
@@ -246,8 +258,33 @@ export function StoryScreen({ api, project, wide, inspector }: { api: ProjectsAp
 
   const text = story.screenplay.text;
   const ctx = story.context;
-  const play = useMemo(() => parseScreenplay(text), [text]);
-  const issues = useMemo(() => analyzeStory(play, ctx), [play, ctx]);
+
+  // Analysis in a worker: line types for the editor, structure, checks.
+  const [{ play, issues }, setAnalysis] = useState<{ play: Screenplay; issues: Issue[] }>({ play: EMPTY_PLAY, issues: [] });
+  const analyzer = useRef<StoryAnalyzer | null>(null);
+  const latest = useRef({ text: initial.text, version: 0, ctx });
+  useEffect(() => {
+    const a = new StoryAnalyzer((r) => {
+      editor.current?.setTypes(r.types, r.version);
+      setAnalysis({ play: r.play, issues: r.issues });
+    });
+    analyzer.current = a;
+    const { text: t, version, ctx: c } = latest.current;
+    a.request({ version, text: t, context: c });
+    return () => {
+      a.dispose();
+      analyzer.current = null;
+    };
+  }, []);
+  const onText = useCallback((t: string, version: number) => {
+    latest.current = { ...latest.current, text: t, version };
+    analyzer.current?.request({ version, text: t, context: latest.current.ctx });
+  }, []);
+  useEffect(() => {
+    if (latest.current.ctx === ctx) return;
+    latest.current = { ...latest.current, ctx };
+    analyzer.current?.request({ version: latest.current.version, text: latest.current.text, context: ctx });
+  }, [ctx]);
 
   // Names offered by completion: sheets first, then names already written.
   const names = useRef({ characters: [] as string[], places: [] as string[] });
@@ -320,8 +357,8 @@ export function StoryScreen({ api, project, wide, inspector }: { api: ProjectsAp
     const current = h.snapshot().text;
     const next = moveScene(current, from, to);
     if (next === current) return;
-    const target = parseScreenplay(next).scenes[to];
-    h.replace(next, target ? (parseScreenplay(next).lines[target.line]?.from ?? 0) : 0);
+    // A click, not typing: parsing here once is fine.
+    h.replace(next, parseScreenplay(next).scenes[to]?.line ?? 0);
     h.flush();
     setNotice(`Scène déplacée en position ${to + 1}.`);
   };
@@ -330,21 +367,26 @@ export function StoryScreen({ api, project, wide, inspector }: { api: ProjectsAp
     const h = editor.current;
     if (!h) return;
     const current = h.snapshot().text;
-    const sep = current.trim() === '' ? '' : current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
-    const base = current.trim() === '' ? '' : current + sep;
-    h.replace(base + EXAMPLE_SCREENPLAY, base.length);
+    const eol = h.lineBreak();
+    const blankEnd = current.endsWith(eol + eol) ? '' : current.endsWith(eol) ? eol : eol + eol;
+    const base = current.trim() === '' ? '' : current + blankEnd;
+    // The example takes the text's line endings.
+    h.replace(base + sameLineBreaks(EXAMPLE_SCREENPLAY, eol), base === '' ? 0 : base.split(eol).length - 1);
     h.flush();
   };
 
   const importFile = async (file: File): Promise<void> => {
     const raw = await file.text();
-    const next = /\.fountain$/i.test(file.name) ? importFountain(raw) : importText(raw);
+    const read = /\.fountain$/i.test(file.name) ? importFountain(raw) : importText(raw);
+    // Mixed line endings are made the same, so editor and analysis count lines alike.
+    const mixed = new Set(read.match(/\r\n|\n|\r/g) ?? []).size > 1;
+    const next = mixed ? sameLineBreaks(read, dominantEol(read)) : read;
     const h = editor.current;
     if (!h) return;
     if (h.snapshot().text.trim() !== '' && !window.confirm('Remplacer le scénario actuel par ce fichier ? Vous pourrez annuler avec ↶.')) return;
     h.replace(next, 0);
     h.flush();
-    setNotice(`« ${file.name} » importé.`);
+    setNotice(`« ${file.name} » importé.${mixed ? ' Ses fins de ligne ont été uniformisées.' : ''}`);
   };
 
   const exportAs = (kind: 'txt' | 'fountain'): void => {
@@ -449,7 +491,7 @@ export function StoryScreen({ api, project, wide, inspector }: { api: ProjectsAp
           )}
           <div className="story-body">
             {wide && outline}
-            <ScriptEditor initial={initial} names={getNames} onChange={onScript} onCursor={setCursorLine} handle={editor} bar />
+            <ScriptEditor initial={initial} names={getNames} onChange={onScript} onCursor={setCursorLine} onText={onText} handle={editor} bar />
           </div>
         </div>
 

@@ -191,3 +191,26 @@ test('the Scénario section never scrolls sideways', async ({ page }) => {
     expect(overflow, tab).toEqual({ doc: 0, x: 0 });
   }
 });
+
+test('Windows line endings: moving a scene puts the cursor on it', async ({ page }) => {
+  await openStory(page);
+  const scenes = Array.from({ length: 30 }, (_, i) => `INT. LIEU ${i + 1} — JOUR\r\n\r\nAction ${i + 1}.\r\n`).join('\r\n');
+  await importScript(page, 'win.txt', scenes);
+  if (isPhoneWidth(page)) await page.getByRole('button', { name: /^Plan · 30/ }).tap();
+  await page.getByRole('button', { name: 'Descendre la scène 29' }).click();
+  // Focus without a click keeps the editor's cursor.
+  await page.locator('.cm-content').focus();
+  await page.keyboard.type('§');
+  await expect.poll(() => editorLines(page)).toContain('§INT. LIEU 29 — JOUR');
+});
+
+test('importing a file with other line endings can be undone', async ({ page }) => {
+  await openStory(page);
+  await importScript(page, 'a.txt', 'INT. A — JOUR\n\nPremier texte.\n');
+  await expect.poll(() => editorLines(page)).toContain('Premier texte.');
+  page.once('dialog', (d) => void d.accept());
+  await importScript(page, 'b.txt', 'INT. B — NUIT\r\n\r\nSecond texte.\r\n');
+  await expect.poll(() => editorLines(page)).toContain('Second texte.');
+  await press(page, 'Annuler');
+  await expect.poll(() => editorLines(page)).toContain('Premier texte.');
+});

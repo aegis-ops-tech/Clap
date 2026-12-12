@@ -113,7 +113,7 @@ export function CharacterForm({ sheet, others, onChange }: { sheet: CharacterShe
                 type="button"
                 className="tag"
                 aria-pressed={on}
-                onClick={() => onChange({ ...sheet, temperament: on ? sheet.temperament.filter((x) => x !== t) : [...sheet.temperament, t] }, 'temperament')}
+                onClick={() => onChange({ ...sheet, temperament: on ? sheet.temperament.filter((x) => x !== t) : [...sheet.temperament, t] }, 'temperament:toggle')}
               >
                 {t}
               </button>

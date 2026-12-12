@@ -214,6 +214,11 @@ export function App({ update }: { update: UpdateHandle | null }): ReactElement {
       <main className="stage" aria-labelledby={view === 'section' ? 'section-title' : `${view}-title`}>
         {view === 'projects' && <ProjectsScreen api={api} onOpened={() => setView('section')} />}
         {view === 'device' && <DeviceScreen services={api.services} />}
+        {view === 'section' && api.error && (
+          <p role="alert" className="error-box">
+            {api.error}
+          </p>
+        )}
         {showStory && api.current && (
           <Suspense fallback={<p className="muted">Ouverture de l’éditeur…</p>}>
             <StoryScreen key={api.current.id} api={api} project={api.current} wide={wide} inspector={inspectorSlot} />
@@ -221,11 +226,6 @@ export function App({ update }: { update: UpdateHandle | null }): ReactElement {
         )}
         {view === 'section' && !showStory && (
           <>
-            {api.error && (
-              <p role="alert" className="error-box">
-                {api.error}
-              </p>
-            )}
             {showEngine && engine.state.resource ? (
               <div className="preview has-canvas" role="img" aria-label="Aperçu : motif de l’essai du moteur">
                 <NoiseCanvas resource={engine.state.resource} />

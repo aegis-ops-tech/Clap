@@ -7,9 +7,33 @@ import { isTransitionText, tokenize, type Line } from './parse.ts';
 
 const FOUNTAIN_HEADING = /^\s*(?:INT\.?\/EXT|EXT\.?\/INT|I\/E|INT|EXT|EST)[.\s]/i;
 
-function exportLine(l: Line): string {
+const isBlank = (l: Line | undefined): boolean => l === undefined || l.text.trim() === '';
+
+/**
+ * True when a line Clap reads as action would be read otherwise by the
+ * Fountain rules: a heading ("Est arrivé…" after a blank line), a name
+ * (a line in capitals between a blank line and text), a forced heading
+ * (".Quelque chose").
+ */
+function misreadAction(lines: readonly Line[], i: number): boolean {
+  const l = lines[i] as Line;
+  const t = l.text.trim();
+  const blankBefore = isBlank(lines[i - 1]);
+  if (blankBefore && FOUNTAIN_HEADING.test(`${t} `)) return true;
+  if (/^\.[\p{L}\p{N}]/u.test(t)) return true;
+  const capitals = /\p{Lu}/u.test(t) && t === t.toLocaleUpperCase('fr-FR');
+  return capitals && blankBefore && !isBlank(lines[i + 1]);
+}
+
+function exportLine(lines: readonly Line[], i: number): string {
+  const l = lines[i] as Line;
   const t = l.text;
   switch (l.type) {
+    case 'action': {
+      if (t.trim().startsWith('!') || !misreadAction(lines, i)) return t;
+      // Fountain's marker for "this is action".
+      return t.replace(/^(\s*)/, '$1!');
+    }
     case 'transition': {
       const trimmed = t.trim();
       if (trimmed.startsWith('>') || trimmed.endsWith('TO:')) return t;
@@ -33,9 +57,8 @@ function exportLine(l: Line): string {
 
 /** Fountain text for other screenplay apps. */
 export function exportFountain(text: string): string {
-  return tokenize(text)
-    .map((l) => exportLine(l) + l.eol)
-    .join('');
+  const lines = tokenize(text);
+  return lines.map((l, i) => exportLine(lines, i) + l.eol).join('');
 }
 
 /** Fountain is read as is: Clap understands its markers. */

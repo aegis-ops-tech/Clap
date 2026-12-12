@@ -62,3 +62,24 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Essai du moteur | Dans l'onglet Créer, en attendant les textures (bloc 2) | Vérifie sur l'appareil : worker, progression, annulation, empreinte, cache. |
 | Annuler / rétablir | Reporté au bloc 1b, avec l'éditeur de scénario | Rien à annuler pour l'instant, à part les réglages de l'essai. |
 | Verrou de graine | Non enregistré dans le projet pour l'instant | Il prendra son sens avec les variations (blocs 2 et 6). |
+
+## 2026-12-12 — Bloc 1b (écriture du scénario et du contexte)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Format du texte | Fountain (format ouvert) avec des ajouts français : en-têtes `INTÉRIEUR`/`EXTÉRIEUR`, transitions `COUPE FRANCHE`, `FONDU AU NOIR`… ; émotions en notes `[[émotion : inquiet]]` ou entre parenthèses dans une réplique | Texte lisible par tous, sans format maison. L'analyseur est écrit par nous ; le texte d'origine est gardé à l'octet près (testé sur 30 scénarios et 500 textes au hasard). |
+| Émotions | Dictionnaire français écrit pour Clap : 26 émotions, 14 intentions, mots d'intensité (« très », « un peu »…) ; une indication inconnue est gardée et signalée | SPEC § 5.8.1, sans IA. |
+| Export Fountain | Ajoute les marqueurs Fountain (`.` en-tête, `>` transition, `@` nom, `!` action) aux seules lignes qu'un autre logiciel lirait autrement | Échange avec les logiciels de scénario (trouvé par le reviewer) ; réimporté, le scénario est identique. |
+| Éditeur | CodeMirror 6 (MIT) ; chargé seulement à l'ouverture de l'onglet Scénario | Éditeur mûr, accessible, qui marche au doigt sur Android et iPhone ; l'application de départ reste légère (280 Ko au lieu de 630). |
+| Analyse pendant la frappe | Dans un Web Worker (types de ligne pour les couleurs, plan, liste « À vérifier ») ; une seule demande à la fois, seul le dernier texte est envoyé ensuite ; en attendant la réponse, les lignes gardent ou devinent leur type | CLAUDE.md « Performance » (trouvé par /code-review) ; testé : aucune tâche de plus de 50 ms en tapant dans 200 scènes. |
+| Barre d'insertion | Scène, Action, Réplique, Émotion, Transition, ↶ ↷ ; collée au-dessus du clavier grâce à `visualViewport` (Chrome Android et Safari iPhone) | SPEC § 5.8.1. Les boutons ne prennent pas le focus : le clavier reste ouvert. |
+| Nom de personnage | Écrit en capitales quand on quitte la ligne, pas pendant la frappe | Les claviers de téléphone composent les mots : réécrire pendant la frappe les casserait. |
+| Tab | Ligne d'action → nom du personnage, puis réplique ; ligne vide → nom à écrire | Comme les logiciels de scénario (SPEC § 5.8.1). |
+| Fins de ligne | Celles du texte sont gardées (`\r\n` des fichiers Windows compris) ; ce qu'on colle ou insère les prend ; un fichier aux fins mélangées est uniformisé à l'import (message affiché) | Texte exact, et lignes de l'éditeur toujours égales à celles de l'analyse (trouvé par /code-review). |
+| Sauvegarde du texte | Le texte et le curseur vont dans le projet 250 ms après la dernière frappe, puis la sauvegarde automatique (500 ms) ; tout part tout de suite si la page se cache ou si on change de projet (`registerFlush`) | Rouvrir l'application redonne le texte exact, curseur compris (testé). |
+| Où est rangée l'histoire | Champ `story` du projet (texte, curseur, fiches), lu prudemment à l'import ; les ressources `screenplay` et `story-context` sont calculées à la demande | Rien à recalculer avant la mise en scène (bloc 8), qui les branchera dans le graphe. |
+| Annuler / rétablir | Texte : historique de CodeMirror (un import se défait aussi) ; fiches : historique séparé, la frappe dans un même champ fait une seule étape, un bouton fait toujours sa propre étape | SPEC § 5.8.1. |
+| Déplacer une scène | Le texte entre les scènes (titres de séquence) et les lignes vides de chaque place restent en place | Déplacer puis remettre redonne le texte exact (testé). |
+| Identifiants des fiches | `c1`, `c2`… `p1`… (le plus petit libre) | Pas de hasard : mêmes gestes, même projet. |
+| Styles de CodeMirror | La CSP accepte les balises `<style>` portant un jeton fixe (`nonce`) ; les scripts restent limités à nos fichiers | CodeMirror crée ses styles à l'exécution. Le jeton ne laisse passer que des balises `<style>` marquées, aucun attribut `style`. |
+| Plan sur téléphone | Bouton « Plan » au-dessus de l'éditeur | Le glissement depuis le bord gauche est déjà le geste « retour » d'Android. |

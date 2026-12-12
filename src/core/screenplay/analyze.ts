@@ -5,7 +5,7 @@
 import type { ResourceBody } from '../engine/contract.ts';
 import { asJson, type StoryContext } from './context.ts';
 import { fold } from './emotions.ts';
-import { emotionNotes, type Element, type Screenplay } from './parse.ts';
+import { emotionNotes, parseScreenplay, type Element, type LineType, type Screenplay } from './parse.ts';
 
 export type Issue =
   | { kind: 'missing-character'; name: string; line: number; message: string }
@@ -68,7 +68,9 @@ export function analyzeStory(play: Screenplay, ctx: StoryContext): Issue[] {
   for (const s of play.scenes) for (const i of emotionNotes(play.lines[s.line]?.text ?? '')) if (!i.emotion) unknown(i.text, s.line);
   for (const e of allElements(play)) {
     if (e.type === 'dialogue') {
-      for (const p of e.parts) if (p.type === 'parenthetical') for (const i of p.indications) if (!i.emotion) unknown(i.text, p.line);
+      // Parentheticals, and notes on the lines of dialogue (recognised
+      // emotions of a parenthetical are copied to its lines: no duplicate).
+      for (const p of e.parts) for (const i of p.indications) if (!i.emotion) unknown(i.text, p.line);
     } else if (e.type === 'action' || e.type === 'note') {
       for (const i of e.indications) if (!i.emotion) unknown(i.text, e.line);
     }
@@ -84,4 +86,19 @@ export function screenplayResource(play: Screenplay, text: string): ResourceBody
 
 export function storyContextResource(ctx: StoryContext): ResourceBody {
   return { kind: 'story-context', format: 1, meta: asJson(ctx) as Record<string, never>, data: {} };
+}
+
+/** What the Scénario screen needs after each change (computed in a worker). */
+export interface StoryAnalysis {
+  /** Type of every line, in the editor's line order. */
+  types: LineType[];
+  /** The structure, without the line table (not needed by the screen). */
+  play: Screenplay;
+  issues: Issue[];
+}
+
+export function analyzeText(text: string, ctx: StoryContext): StoryAnalysis {
+  const play = parseScreenplay(text);
+  const issues = analyzeStory(play, ctx);
+  return { types: play.lines.map((l) => l.type), play: { ...play, lines: [] }, issues };
 }

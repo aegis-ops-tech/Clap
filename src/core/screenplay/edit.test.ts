@@ -34,9 +34,17 @@ describe('moveScene', () => {
       const m = moveScene(t, 0, n - 1);
       expect(headings(m)).toEqual([...headings(t).slice(1), headings(t)[0]]);
       expect(bodies(m)).toEqual(bodies(t));
-      // Moving back gives the same structure.
-      expect(headings(moveScene(m, n - 1, 0))).toEqual(headings(t));
+      // Moving back gives the original text exactly.
+      expect(moveScene(m, n - 1, 0)).toBe(t);
+      expect(moveScene(moveScene(t, 1, 3), 3, 1)).toBe(t);
     }
+  });
+
+  it('adds no blank line before a section, whatever the number of moves', () => {
+    const t = 'INT. A\nAction.\n\n# Acte 2\n\nINT. B\nX.';
+    const once = moveScene(t, 0, 1);
+    expect(once).toBe('INT. B\nX.\n\n# Acte 2\n\nINT. A\nAction.');
+    expect(moveScene(once, 1, 0)).toBe(t);
   });
 
   it('returns the text unchanged for impossible moves', () => {

@@ -5,7 +5,7 @@
 | — | Cahier des charges (`docs/SPEC.md` v0.5) | Validé sauf Q3 (dépôt), Q4 et Q9 (§ 8) |
 | 0 | Socle autonome | Fait (voir ci-dessous) |
 | 1a | Noyau reproductible, workers, stockage, projets | Fait (voir ci-dessous) |
-| 1b | Écriture du scénario et du contexte | À faire |
+| 1b | Écriture du scénario et du contexte | Fait (voir ci-dessous) |
 | 2 | Textures | À faire |
 | 3 | Environnements | À faire |
 | 4 | Caméra et export | À faire |
@@ -58,6 +58,30 @@ Vérification (fin de bloc) :
 - Captures 390 / 1366 / 1920 px faites.
 
 Reste à faire / limites :
-- Bloc 1b : éditeur de scénario, fiches Univers / Personnages / Lieux, Fountain, annuler / rétablir.
 - Le message « données non protégées » n'apparaît que sur l'écran Cet appareil.
 - Les calculs très lourds (2048 px) dessinent l'aperçu sur la page ; à surveiller sur téléphone.
+
+## Bloc 1b — Écriture du scénario et du contexte (2026-12-12)
+
+Fait :
+- Analyseur de scénario (format Fountain avec ajouts français) : en-têtes, actions, répliques, indications, transitions, séquences, notes ; texte gardé à l'octet près ; durée estimée par scène.
+- Émotions et intentions en français (avec intensité), par scène, par ligne et par réplique ; indications inconnues gardées et signalées.
+- Onglet Scénario : onglets Scénario, Personnages, Lieux, Univers ; éditeur coloré ; complétion des noms, lieux, émotions et transitions ; barre d'insertion au-dessus du clavier ; Tab vers la réplique ; annuler / rétablir.
+- Plan des scènes avec durées ; réordonner par flèches (partout) et glisser-déposer (ordinateur).
+- Fiches Personnages (caractère, objectifs, façon de bouger, voix, relations…), Lieux (heure, météo, ambiance sonore), Univers (époque, règles, palette, musique) ; annuler / rétablir.
+- Liste « À vérifier » (personnage ou lieu sans fiche, fiche jamais utilisée, indication inconnue) avec « Créer la fiche ».
+- Sur ordinateur : fiche du personnage ou du lieu sous le curseur, à droite.
+- Import et export `.txt` et `.fountain` ; « Insérer un exemple » ; « Mettre en scène » visible mais grisé (bloc 8).
+- Analyse dans un Web Worker ; éditeur chargé seulement à l'ouverture de l'onglet.
+
+Vérification (fin de bloc) :
+- `pnpm check` : types, lint, 230 tests unitaires, licences (66 paquets, 0 exception), médias — tout passe.
+- `pnpm e2e` : 117 tests aux 3 largeurs — tout passe (dont les 6 échecs attendus du garde-fou ; 3 tests propres au téléphone ou à l'ordinateur ignorés ailleurs). Couvre : une scène écrite au doigt avec la barre à 390 px, Tab, réouverture avec texte et curseur exacts (fins de ligne Windows comprises), import et export Fountain identiques, fiche créée depuis « À vérifier », annuler sur les fiches, scènes réordonnées, aucune tâche de plus de 50 ms en tapant dans 200 scènes, pas de défilement de côté.
+- Reviewer : 4 écarts (import qui effaçait l'annulation, lignes décalées avec les fins Windows, émotion inconnue dans une note de réplique non signalée, export Fountain mal lu par d'autres logiciels) — corrigés et testés.
+- /code-review : 6 défauts importants et 3 mineurs — tous corrigés (dont l'analyse déplacée dans un worker).
+- Captures 390 / 1366 / 1920 px faites.
+
+Reste à faire / limites :
+- Le lien d'une fiche vers un personnage ou un décor de la bibliothèque arrive aux blocs 3 et 5 (grisé pour l'instant).
+- La voix enregistrée se choisit dans la fiche mais s'enregistre au bloc 9.
+- Le test des 200 scènes tourne sur un ordinateur : la fluidité est à confirmer sur le téléphone.

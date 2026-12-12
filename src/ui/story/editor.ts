@@ -5,11 +5,11 @@
  */
 import { autocompletion, completionKeymap, startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorSelection, EditorState, RangeSetBuilder, StateEffect, StateField, type Extension, type Text, type TransactionSpec } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, MapMode, RangeSetBuilder, StateEffect, StateField, type Extension, type Text, type TransactionSpec } from '@codemirror/state';
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { dominantEol } from '../../core/screenplay/edit.ts';
 import { EMOTIONS } from '../../core/screenplay/emotions.ts';
-import { FRENCH_TRANSITIONS, tokenize, type LineType } from '../../core/screenplay/parse.ts';
+import { FRENCH_TRANSITIONS, isTransitionText, type LineType } from '../../core/screenplay/parse.ts';
 
 /** Names offered by completion, read when completion runs. */
 export interface Names {
@@ -17,17 +17,86 @@ export interface Names {
   places: readonly string[];
 }
 
+const upper = (s: string): string => s.toLocaleUpperCase('fr-FR');
+
 /* ---------- line types ---------- */
 
-function lineTypes(doc: Text): LineType[] {
-  return tokenize(doc.toString()).map((l) => l.type);
+/** Types computed by the analysis worker for one version of the text. */
+export const setLineTypes = StateEffect.define<LineType[]>();
+
+const DIALOGUE_SIDE = new Set<LineType>(['character', 'parenthetical', 'dialogue']);
+
+/** Quick guess for a new or emptied line, until the worker answers. */
+function guess(text: string, prev: LineType | undefined, kept: LineType | undefined): LineType {
+  if (text.trim() === '') return 'blank';
+  if (kept && kept !== 'blank') return kept;
+  if (prev && DIALOGUE_SIDE.has(prev)) return /^\s*\(.*\)\s*$/.test(text) ? 'parenthetical' : 'dialogue';
+  return 'action';
 }
 
-/** Type of every line, recomputed when the text changes (a few ms for 200 scenes). */
+/**
+ * Type of every line. The worker sends the exact types (setLineTypes);
+ * meanwhile, edits shift the known types and guess the changed lines, so
+ * nothing heavy runs on the interface thread while typing.
+ */
 export const lineTypeField = StateField.define<LineType[]>({
-  create: (state) => lineTypes(state.doc),
-  update: (value, tr) => (tr.docChanged ? lineTypes(tr.state.doc) : value),
+  create: (state) => Array.from({ length: state.doc.lines }, (_, i) => guess(state.doc.line(i + 1).text, undefined, undefined)),
+  update(value, tr) {
+    let v = value;
+    if (tr.docChanged) {
+      const a = tr.startState.doc;
+      const b = tr.state.doc;
+      const out: LineType[] = [];
+      let nextA = 1;
+      let nextB = 1;
+      tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+        const a1 = a.lineAt(fromA).number;
+        const a2 = a.lineAt(toA).number;
+        const b1 = b.lineAt(fromB).number;
+        const b2 = b.lineAt(toB).number;
+        // Unchanged lines before this change keep their type.
+        for (let n = nextA; n < a1 && nextB < b1; n++, nextB++) out.push(v[n - 1] ?? 'action');
+        const single = a1 === a2 && b1 === b2;
+        for (let n = Math.max(b1, nextB); n <= b2; n++) {
+          const t = b.line(n).text;
+          // A line whose text did not change (lines added before or after it) keeps its type.
+          let kept: LineType | undefined;
+          if (single) kept = v[a1 - 1];
+          else if (n === b2 && t === a.line(a2).text) kept = v[a2 - 1];
+          else if (n === b1 && t === a.line(a1).text) kept = v[a1 - 1];
+          out.push(guess(t, out[n - 2], kept));
+        }
+        nextA = Math.max(nextA, a2 + 1);
+        nextB = Math.max(nextB, b2 + 1);
+      });
+      for (let n = nextA; nextB <= b.lines; n++, nextB++) out.push(v[n - 1] ?? 'action');
+      v = out;
+    }
+    for (const e of tr.effects) if (e.is(setLineTypes) && e.value.length === tr.state.doc.lines) v = e.value;
+    return v;
+  },
 });
+
+/** Text of a line looks like a character's name (capitals, or "@Name"). */
+function looksLikeName(text: string): boolean {
+  const t = text.trim();
+  if (t.startsWith('@')) return t.length > 1;
+  return /\p{Lu}/u.test(t) && t === upper(t) && !t.endsWith(':') && !/^(?:INT|EXT|EST|I\/E|INTÉRIEUR|EXTÉRIEUR)[.\s]/u.test(t);
+}
+
+/**
+ * Whether a line belongs to a dialogue, read from the text around it (not
+ * from the worker), so the insertion bar is right even mid-typing:
+ * "name" for the name line, "speech" for the lines under it.
+ */
+export function dialogueRole(doc: Text, lineNo: number): 'name' | 'speech' | null {
+  if (doc.line(lineNo).text.trim() === '') return null;
+  let first = lineNo;
+  while (first > 1 && doc.line(first - 1).text.trim() !== '') first--;
+  if (!looksLikeName(doc.line(first).text)) return null;
+  // A name needs a line under it, except the one being written.
+  return first === lineNo ? 'name' : 'speech';
+}
 
 /* ---------- pending character name ---------- */
 
@@ -37,18 +106,22 @@ export const lineTypeField = StateField.define<LineType[]>({
  * the cursor leaves the line, which works with phone keyboards that
  * compose words (no rewriting while typing).
  */
-const setCue = StateEffect.define<number | null>();
+export const setCue = StateEffect.define<number | null>();
 
 export const cueField = StateField.define<number | null>({
   create: () => null,
   update(value, tr) {
-    let v = value === null ? null : tr.changes.mapPos(value, -1);
+    let v: number | null = value;
+    if (v !== null && tr.docChanged) {
+      // Forgotten when the line break before it is deleted: the mark
+      // must never move onto another line.
+      const mapped = tr.changes.mapPos(v, -1, MapMode.TrackBefore);
+      v = mapped !== null && (mapped === 0 || tr.state.doc.lineAt(mapped).from === mapped) ? mapped : null;
+    }
     for (const e of tr.effects) if (e.is(setCue)) v = e.value;
     return v;
   },
 });
-
-const upper = (s: string): string => s.toLocaleUpperCase('fr-FR');
 
 /** When the cursor leaves the pending name line, write the name in capitals. */
 const cueCapitals = EditorState.transactionFilter.of((tr) => {
@@ -105,7 +178,7 @@ const decorations = ViewPlugin.fromClass(
       this.decorations = buildDecorations(view);
     }
     update(u: ViewUpdate): void {
-      if (u.docChanged || u.viewportChanged || u.startState.field(cueField) !== u.state.field(cueField)) this.decorations = buildDecorations(u.view);
+      if (u.docChanged || u.viewportChanged || u.startState.field(cueField) !== u.state.field(cueField) || u.startState.field(lineTypeField) !== u.state.field(lineTypeField)) this.decorations = buildDecorations(u.view);
     }
   },
   { decorations: (v) => v.decorations },
@@ -127,7 +200,6 @@ export function screenplayCompletion(names: () => Names) {
   return (ctx: CompletionContext): CompletionResult | null => {
     const line = ctx.state.doc.lineAt(ctx.pos);
     const before = line.text.slice(0, ctx.pos - line.from);
-    const types = ctx.state.field(lineTypeField);
     const cue = ctx.state.field(cueField);
     const word = ctx.matchBefore(/[\p{L}\p{N}'’ -]*$/u);
     const from = word ? word.from : ctx.pos;
@@ -150,10 +222,10 @@ export function screenplayCompletion(names: () => Names) {
     }
 
     // Character name or transition: a line in capitals after a blank line.
-    const prev = line.number > 1 ? types[line.number - 2] : 'blank';
+    const prevBlank = line.number === 1 || ctx.state.doc.line(line.number - 1).text.trim() === '';
     const isCueLine = cue !== null && ctx.state.doc.lineAt(cue).number === line.number;
-    const looksLikeCue = prev === 'blank' && typed !== '' && typed === upper(typed) && /\p{Lu}/u.test(typed) && from === line.from;
-    if (isCueLine || looksLikeCue || (ctx.explicit && from === line.from && prev === 'blank')) {
+    const looksLikeCue = prevBlank && typed !== '' && typed === upper(typed) && /\p{Lu}/u.test(typed) && from === line.from;
+    if (isCueLine || looksLikeCue || (ctx.explicit && from === line.from && prevBlank)) {
       const chars = names().characters.map((c): Completion => ({
         label: upper(c),
         type: 'character',
@@ -235,10 +307,11 @@ export function insertEmotion(view: EditorView): void {
   const state = view.state;
   const eol = state.lineBreak;
   const line = state.doc.lineAt(state.selection.main.head);
-  const type = state.field(lineTypeField)[line.number - 1];
-  if (type === 'dialogue') {
+  const role = dialogueRole(state.doc, line.number);
+  const paren = /^\s*\(.*\)\s*$/.test(line.text);
+  if (role === 'speech' && !paren) {
     view.dispatch({ changes: { from: line.from, insert: `()${eol}` }, selection: { anchor: line.from + 1 }, userEvent: 'input' });
-  } else if (type === 'character' || type === 'parenthetical') {
+  } else if (role === 'name' || (role === 'speech' && paren)) {
     const hasNext = line.number < state.doc.lines && state.doc.line(line.number + 1).text.trim() !== '';
     view.dispatch({ changes: { from: line.to, insert: `${eol}()${hasNext ? '' : eol}` }, selection: { anchor: line.to + eol.length + 1 }, userEvent: 'input' });
   } else if (line.text.trim() === '') {
@@ -270,7 +343,7 @@ export function tabToDialogue(view: EditorView): boolean {
   const eol = state.lineBreak;
   const doc = state.doc;
   const line = doc.lineAt(state.selection.main.head);
-  const type = state.field(lineTypeField)[line.number - 1];
+  const role = dialogueRole(doc, line.number);
   const prevBlank = line.number === 1 || doc.line(line.number - 1).text.trim() === '';
   if (line.text.trim() === '') {
     const before = prevBlank ? '' : eol;
@@ -278,14 +351,16 @@ export function tabToDialogue(view: EditorView): boolean {
     view.dispatch({ effects: setCue.of(view.state.doc.lineAt(view.state.selection.main.head).from) });
     return true;
   }
-  if (type === 'heading' || type === 'transition' || type === 'title' || type === 'section') return false;
-  if (type === 'dialogue' || type === 'parenthetical') {
+  const t = line.text.trim();
+  const type = state.field(lineTypeField)[line.number - 1];
+  if (HEADING_PREFIX_RE.test(t) || isTransitionText(t) || /^[#=~>!.]/.test(t) || type === 'title') return false;
+  if (role === 'speech') {
     // End of the dialogue: a new paragraph for the next name.
     insertParagraph(view, '', null);
     view.dispatch({ effects: setCue.of(view.state.selection.main.head) });
     return true;
   }
-  const name = type === 'character' ? line.text : upper(line.text.trim());
+  const name = role === 'name' ? line.text : upper(t);
   const before = prevBlank ? '' : eol;
   const hasNext = line.number < doc.lines && doc.line(line.number + 1).text.trim() !== '';
   const insert = before + name + (hasNext ? '' : eol);
@@ -333,9 +408,15 @@ export interface EditorOptions {
 export const lineBreakOf = (text: string): string => (/\r/.test(text) ? dominantEol(text) : '\n');
 
 /** Keeps "\r\n" or "\r" files byte for byte (CodeMirror uses "\n" otherwise). */
-function separatorFor(text: string): Extension {
+export function separatorFor(text: string): Extension {
   return /\r/.test(text) ? EditorState.lineSeparator.of(dominantEol(text)) : [];
 }
+
+/** Holds the line separator, changed when a file with other line endings is imported. */
+export const separatorCompartment = new Compartment();
+
+/** Any line ending written as the text's own: editor lines and parser lines then always match. */
+export const sameLineBreaks = (text: string, lineBreak: string): string => text.replace(/\r\n|\n|\r/g, lineBreak);
 
 export function createState(o: EditorOptions): EditorState {
   const len = o.text.length;
@@ -345,7 +426,9 @@ export function createState(o: EditorOptions): EditorState {
     selection: EditorSelection.single(clamp(o.selection.anchor), clamp(o.selection.head)),
     extensions: [
       ((n) => (n ? EditorView.cspNonce.of(n) : []))(styleNonce()),
-      separatorFor(o.text),
+      separatorCompartment.of(separatorFor(o.text)),
+      // Pasted or dropped text takes the document's line endings.
+      EditorView.clipboardInputFilter.of((text, state) => sameLineBreaks(text, state.lineBreak)),
       lineTypeField,
       cueField,
       cueCapitals,

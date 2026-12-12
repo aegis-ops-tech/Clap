@@ -11,7 +11,7 @@ const types = (text: string): string[] => tokenize(text).map((l) => l.type);
 /** Everything but line texts and offsets, to compare two screenplays. */
 function shape(p: Screenplay): unknown {
   const { lines: _l, ...rest } = p;
-  return JSON.parse(JSON.stringify(rest, (k, v: unknown) => (k === 'text' && typeof v === 'string' ? v.trim().replace(/^[>@.!]/, '') : v)));
+  return JSON.parse(JSON.stringify(rest, (k, v: unknown) => (k === 'text' && typeof v === 'string' ? v.trim().replace(/^!?[>@.!]?/, '') : v)));
 }
 
 const SAMPLES: string[] = [
@@ -103,6 +103,14 @@ describe('Fountain', () => {
     expect(exportFountain('Texte.\n\nFONDU AU NOIR\n\nINTÉRIEUR CUISINE — JOUR\n\nZOÉ\nSalut.\n')).toBe('Texte.\n\n>FONDU AU NOIR\n\n.INTÉRIEUR CUISINE — JOUR\n\n@ZOÉ\nSalut.\n');
     expect(exportFountain('CUT TO:\n')).toBe('CUT TO:\n');
   });
+
+  it('marks as action the lines other Fountain apps would misread', () => {
+    const text = 'INT. A — JOUR\n\nEst arrivé le soir.\n\nATTENTION :\nla porte grince.\n\nRien à signaler.\n\nZOÉ\nSalut.\n.Ext. lointain.\n';
+    const out = exportFountain(text);
+    expect(out).toBe('INT. A — JOUR\n\n!Est arrivé le soir.\n\n!ATTENTION :\nla porte grince.\n\nRien à signaler.\n\n@ZOÉ\nSalut.\n.Ext. lointain.\n');
+    const back = parseScreenplay(importFountain(out));
+    expect(back.lines.filter((l) => l.type === 'action').map((l) => l.text.replace(/^!/, ''))).toEqual(['Est arrivé le soir.', 'ATTENTION :', 'la porte grince.', 'Rien à signaler.']);
+  });
 });
 
 function ctx(): StoryContext {
@@ -160,6 +168,14 @@ describe('story analysis', () => {
     expect(s.context.characters.map((c) => [c.id, c.voice])).toEqual([['a', 'creature'], ['a-b', 'creature']]);
     expect(s.context.universe.palette).toEqual(['#ff0000']);
     expect(readStory(undefined)).toEqual(emptyStory());
+  });
+});
+
+describe('unknown emotions in notes', () => {
+  it('are reported on a line of dialogue too', () => {
+    const p = parseScreenplay('INT. A — JOUR\n\nZOÉ\nBonjour. [[émotion : xyz]]\n');
+    const issues = analyzeStory(p, emptyStory().context);
+    expect(issues.filter((i) => i.kind === 'unknown-indication').map((i) => [i.text, 'line' in i ? i.line : -1])).toEqual([['xyz', 3]]);
   });
 });
 
