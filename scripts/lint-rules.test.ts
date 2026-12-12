@@ -9,18 +9,28 @@ const modulesDir = join('src', 'modules');
 const probeDir = join(modulesDir, '__lint_probe__');
 const modulesExisted = existsSync(modulesDir);
 
-function lint(file: string, code: string): { ok: boolean; output: string } {
+interface Diagnostic {
+  code: string;
+  severity: string;
+  message: string;
+  help?: string;
+}
+
+/** Lints one probe file; JSON output keeps the test independent of the CI environment. */
+function lint(file: string, code: string): Diagnostic[] {
   mkdirSync(probeDir, { recursive: true });
   const path = join(probeDir, file);
   writeFileSync(path, code);
+  let raw: string;
   try {
-    const output = execFileSync('node_modules/.bin/oxlint', ['-c', '.oxlintrc.json', '--deny-warnings', path], { encoding: 'utf8' });
-    return { ok: true, output };
+    raw = execFileSync('node_modules/.bin/oxlint', ['-c', '.oxlintrc.json', '--format', 'json', path], { encoding: 'utf8' });
   } catch (e) {
-    const err = e as { stdout?: string; stderr?: string };
-    return { ok: false, output: `${err.stdout ?? ''}${err.stderr ?? ''}` };
+    raw = (e as { stdout?: string }).stdout ?? '';
   }
+  return (JSON.parse(raw) as { diagnostics: Diagnostic[] }).diagnostics;
 }
+
+const texts = (d: Diagnostic[]): string => d.map((x) => `${x.code} ${x.message} ${x.help ?? ''}`).join('\n');
 
 afterAll(() => {
   rmSync(probeDir, { recursive: true, force: true });
@@ -29,26 +39,25 @@ afterAll(() => {
 
 describe('generator lint rules', () => {
   it('reject Math.random in a generator', () => {
-    const r = lint('random.ts', 'export const x = (): number => Math.random();\n');
-    expect(r.ok).toBe(false);
-    expect(r.output).toContain('seeded Rng');
+    const d = lint('random.ts', 'export const x = (): number => Math.random();\n');
+    expect(d.some((x) => x.severity === 'error')).toBe(true);
+    expect(texts(d)).toContain('seeded Rng');
   });
 
   it('reject Date.now in a generator', () => {
-    const r = lint('clock.ts', 'export const t = (): number => Date.now();\n');
-    expect(r.ok).toBe(false);
-    expect(r.output).toContain('clock');
+    const d = lint('clock.ts', 'export const t = (): number => Date.now();\n');
+    expect(d.some((x) => x.severity === 'error')).toBe(true);
+    expect(texts(d)).toContain('clock');
   });
 
   it('reject network access in a generator', () => {
-    const r = lint('net.ts', "export const f = (): Promise<Response> => fetch('/x');\n");
-    expect(r.ok).toBe(false);
-    expect(r.output).toContain('network');
+    const d = lint('net.ts', "export const f = (): Promise<Response> => fetch('/x');\n");
+    expect(d.some((x) => x.severity === 'error')).toBe(true);
+    expect(texts(d)).toContain('network');
   });
 
   it('accept pure code', () => {
-    const r = lint('pure.ts', 'export const add = (a: number, b: number): number => a + b;\n');
-    expect(r.ok, r.output).toBe(true);
-    expect(r.output).not.toMatch(/error|warning/i);
+    const d = lint('pure.ts', 'export const add = (a: number, b: number): number => a + b;\n');
+    expect(d, texts(d)).toEqual([]);
   });
 });
