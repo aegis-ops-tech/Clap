@@ -11,6 +11,9 @@ import type { Services } from '../storage/services.ts';
 import { modulePool } from '../workers/pool.ts';
 import { findModule } from '../workers/registry.ts';
 
+/** Fingerprints the workers computed, kept with their resources. */
+const knownHashes = new WeakMap<Resource, string>();
+
 export type ComputeStatus = 'idle' | 'running' | 'done' | 'cancelled' | 'error';
 
 export interface ComputeState {
@@ -88,6 +91,7 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
             });
             hash = r.contentHash;
             ms = r.ms;
+            knownHashes.set(r.resource, r.contentHash);
             return r.resource;
           },
           cache,
@@ -96,7 +100,9 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
         if (ac.signal.aborted) return stopped();
         const resource = resources.get(current.id) as Resource;
         const fromCache = computed.length === 0;
-        if (fromCache) hash = await contentHash(resource);
+        // The worker's fingerprint is kept with the resource; hashing again
+        // here would read every byte (64 MB at 2048 px) on this thread.
+        if (fromCache) hash = knownHashes.get(resource) ?? (await contentHash(resource));
         if (ac.signal.aborted) return stopped();
         setState({ status: 'done', progress: 1, resource, hash, ms, fromCache, error: null, forNode: nodeJson });
       } catch (e) {

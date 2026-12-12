@@ -99,6 +99,11 @@ describe('Fountain', () => {
     expect(exportFountain(importFountain(exported))).toBe(exported);
   });
 
+  it('puts the forced-action marker in the first column, even for an indented line', () => {
+    const out = exportFountain('INT. A — JOUR\n\nZoé attend.\n\n   Est arrivé le soir.\n');
+    expect(out.split('\n')).toContain('!   Est arrivé le soir.');
+  });
+
   it('forces French elements with Fountain markers', () => {
     expect(exportFountain('Texte.\n\nFONDU AU NOIR\n\nINTÉRIEUR CUISINE — JOUR\n\nZOÉ\nSalut.\n')).toBe('Texte.\n\n>FONDU AU NOIR\n\n.INTÉRIEUR CUISINE — JOUR\n\n@ZOÉ\nSalut.\n');
     expect(exportFountain('CUT TO:\n')).toBe('CUT TO:\n');

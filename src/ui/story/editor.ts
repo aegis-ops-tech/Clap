@@ -9,7 +9,7 @@ import { Compartment, EditorSelection, EditorState, MapMode, RangeSetBuilder, St
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { dominantEol } from '../../core/screenplay/edit.ts';
 import { EMOTIONS } from '../../core/screenplay/emotions.ts';
-import { FRENCH_TRANSITIONS, isTransitionText, type LineType } from '../../core/screenplay/parse.ts';
+import { FRENCH_TRANSITIONS, isHeadingText, isTransitionText, type LineType } from '../../core/screenplay/parse.ts';
 
 /** Names offered by completion, read when completion runs. */
 export interface Names {
@@ -81,7 +81,10 @@ export const lineTypeField = StateField.define<LineType[]>({
 function looksLikeName(text: string): boolean {
   const t = text.trim();
   if (t.startsWith('@')) return t.length > 1;
-  return /\p{Lu}/u.test(t) && t === upper(t) && !t.endsWith(':') && !/^(?:INT|EXT|EST|I\/E|INTÉRIEUR|EXTÉRIEUR)[.\s]/u.test(t);
+  // Not a heading (also forced ".CUISINE"), section, transition, centred
+  // text, lyric, forced action or page break.
+  if (/^[.#>=~!]/.test(t) || isHeadingText(t) || isTransitionText(t)) return false;
+  return /\p{Lu}/u.test(t) && t === upper(t) && !t.endsWith(':');
 }
 
 /**

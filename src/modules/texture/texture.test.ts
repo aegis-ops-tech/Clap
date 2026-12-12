@@ -3,6 +3,7 @@ import { runModule } from '../../core/engine/runner.ts';
 import { contentHash } from '../../core/engine/resource.ts';
 import type { Resource } from '../../core/engine/contract.ts';
 import { CancelledError } from '../../core/engine/contract.ts';
+import { Rng } from '../../core/rng/rng.ts';
 import { TEXTURE_MODULES } from './index.ts';
 import { TEXTURE_REFERENCES } from './reference.ts';
 
@@ -43,8 +44,10 @@ function stats(v: ArrayLike<number>): { mean: number; sd: number } {
 /**
  * SPEC § 5.2: the jump across the left/right (or top/bottom) edge is no
  * bigger than between neighbouring columns (rows) inside the tile. Mean
- * absolute difference per column pair; a seam would stand out both from the
- * largest inner pair and from the pairs right next to the edge.
+ * absolute difference per column pair. For a seamless tile the edge pair is
+ * just one pair among n, so it is the largest about once in n draws: the
+ * checks allow 5 % over the largest inner pair, and 3 times the largest pair
+ * within 8 columns of the edge (a seam stands far above both).
  */
 function seam(v: ArrayLike<number>, n: number, axis: 'x' | 'y'): { edge: number; maxInner: number; near: number } {
   const at = (a: number, b: number): number => (axis === 'x' ? (v[b * n + a] as number) : (v[a * n + b] as number));
@@ -55,49 +58,85 @@ function seam(v: ArrayLike<number>, n: number, axis: 'x' | 'y'): { edge: number;
   };
   let maxInner = 0;
   for (let a = 0; a < n - 1; a++) maxInner = Math.max(maxInner, pair(a));
-  const near = (pair(n - 3) + pair(n - 2) + pair(0) + pair(1)) / 4;
+  let near = 0;
+  for (let d = 1; d <= 8; d++) near = Math.max(near, pair(n - 1 - d), pair(d - 1));
   return { edge: pair(n - 1), maxInner, near };
 }
 
-describe.each(TEXTURE_MODULES.map((m) => [m.id, m] as const))('%s', (id, def) => {
-  it('tiles without seams, stays in bounds and is neither flat nor black', async () => {
-    const r = await runModule(def, 1234, { resolution: String(SIZE) });
-    expect(r.kind).toBe('texture');
-    expect(r.meta['width']).toBe(SIZE);
-    const height = r.data['height'] as Float32Array;
-    const normal = r.data['normal'] as Uint8Array;
-    const orm = r.data['orm'] as Uint8Array;
-    const albedo = r.data['albedo'] as Uint8Array;
-    expect(height.length).toBe(SIZE * SIZE);
-    expect(albedo.length).toBe(SIZE * SIZE * 4);
+const seamless = (s: { edge: number; maxInner: number; near: number }): boolean => s.edge <= s.maxInner * 1.05 + 1e-4 && s.edge <= s.near * 3 + 2e-3;
 
-    // Bounds: no NaN, height in [0, 1], unit normals (± 1 %), opaque colour.
-    let badNormals = 0;
-    for (let i = 0; i < height.length; i++) {
-      const h = height[i] as number;
-      if (!(h >= 0 && h <= 1)) throw new Error(`${id}: height ${h} at ${i}`);
-      const nx = ((normal[i * 4] as number) / 255) * 2 - 1;
-      const ny = ((normal[i * 4 + 1] as number) / 255) * 2 - 1;
-      const nz = ((normal[i * 4 + 2] as number) / 255) * 2 - 1;
-      if (Math.abs(Math.hypot(nx, ny, nz) - 1) > 0.01 || nz <= 0) badNormals++;
-      if (albedo[i * 4 + 3] !== 255 || orm[i * 4 + 3] !== 255) throw new Error(`${id}: alpha at ${i}`);
+/** Byte channel `c` of an RGBA map, scaled to [0, 1]. */
+function channel(rgba: Uint8Array, c: number): Float32Array {
+  const out = new Float32Array(rgba.length / 4);
+  for (let i = 0; i < out.length; i++) out[i] = (rgba[i * 4 + c] as number) / 255;
+  return out;
+}
+
+/** SPEC § 4: properties over many seeds drawn from a fixed seed. */
+const SEEDS = (() => {
+  const rng = new Rng(1234);
+  return Array.from({ length: 4 }, () => rng.u32());
+})();
+
+/** Bounds and seams of every map; the luminance range only for the default look. */
+function checkTexture(label: string, id: string, r: Resource, checkRange: boolean): void {
+  expect(r.kind).toBe('texture');
+  expect(r.meta['width']).toBe(SIZE);
+  const height = r.data['height'] as Float32Array;
+  const normal = r.data['normal'] as Uint8Array;
+  const orm = r.data['orm'] as Uint8Array;
+  const albedo = r.data['albedo'] as Uint8Array;
+  expect(height.length).toBe(SIZE * SIZE);
+  expect(albedo.length).toBe(SIZE * SIZE * 4);
+
+  // Bounds: no NaN, height in [0, 1], unit normals (± 1 %), opaque colour.
+  let badNormals = 0;
+  for (let i = 0; i < height.length; i++) {
+    const h = height[i] as number;
+    if (!(h >= 0 && h <= 1)) throw new Error(`${label}: height ${h} at ${i}`);
+    const nx = ((normal[i * 4] as number) / 255) * 2 - 1;
+    const ny = ((normal[i * 4 + 1] as number) / 255) * 2 - 1;
+    const nz = ((normal[i * 4 + 2] as number) / 255) * 2 - 1;
+    if (Math.abs(Math.hypot(nx, ny, nz) - 1) > 0.01 || nz <= 0) badNormals++;
+    if (albedo[i * 4 + 3] !== 255 || orm[i * 4 + 3] !== 255) throw new Error(`${label}: alpha at ${i}`);
+  }
+  expect(badNormals, label).toBe(0);
+  // Roughness (green of the ORM map) is a byte, so always in [0, 1].
+  const lum = luminance(r);
+  const maps: [string, ArrayLike<number>][] = [
+    ['height', height],
+    ['luminance', lum],
+    ['red', channel(albedo, 0)],
+    ['blue', channel(albedo, 2)],
+    ['roughness', channel(orm, 1)],
+    ['metalness', channel(orm, 2)],
+    ['normal x', channel(normal, 0)],
+    ['normal y', channel(normal, 1)],
+  ];
+  for (const [name, v] of maps) {
+    for (const axis of ['x', 'y'] as const) {
+      const s = seam(v, SIZE, axis);
+      expect(seamless(s), `${label} ${name} ${axis}: seam ${JSON.stringify(s)}`).toBe(true);
     }
-    expect(badNormals).toBe(0);
-    // Roughness (green of the ORM map) is a byte, so always in [0, 1].
-    const lum = luminance(r);
-    for (const [name, v] of [['height', height], ['luminance', lum]] as const) {
-      for (const axis of ['x', 'y'] as const) {
-        const s = seam(v, SIZE, axis);
-        expect(s.edge, `${name} ${axis}: edge vs inner pairs`).toBeLessThanOrEqual(s.maxInner + 1e-6);
-        expect(s.edge, `${name} ${axis}: edge vs its neighbours`).toBeLessThanOrEqual(s.near * 2 + 2e-3);
-      }
-    }
-    const { mean, sd } = stats(lum);
+  }
+  const { mean, sd } = stats(lum);
+  // Presets may be smooth on purpose (polished steel), so a lower floor.
+  expect(sd + stats(height).sd, `${label}: not flat`).toBeGreaterThan(checkRange ? 0.03 : 0.01);
+  expect(mean, `${label}: not black`).toBeGreaterThan(0.05);
+  if (checkRange) {
     const [lo, hi] = LUMINANCE[id] as [number, number];
-    expect(mean).toBeGreaterThanOrEqual(lo);
-    expect(mean).toBeLessThanOrEqual(hi);
-    expect(sd + stats(height).sd).toBeGreaterThan(0.03);
-  });
+    expect(mean, label).toBeGreaterThanOrEqual(lo);
+    expect(mean, label).toBeLessThanOrEqual(hi);
+  }
+}
+
+describe.each(TEXTURE_MODULES.map((m) => [m.id, m] as const))('%s', (id, def) => {
+  it('tiles without seams, stays in bounds and is neither flat nor black, over many seeds and every preset', async () => {
+    for (const seed of SEEDS) checkTexture(`${id} seed ${seed}`, id, await runModule(def, seed, { resolution: String(SIZE) }), true);
+    for (const [name, p] of Object.entries(def.presets)) {
+      checkTexture(`${id} / ${name}`, id, await runModule(def, SEEDS[0] as number, { ...p.values, resolution: String(SIZE) }), false);
+    }
+  }, 60_000);
 
   it('gives the reference fingerprint for every preset, and a new one for a new seed', async () => {
     const refs = TEXTURE_REFERENCES[id] as Record<string, string>;
@@ -132,18 +171,19 @@ describe('texture modules', () => {
 });
 
 describe('seam check', () => {
-  it('flags a texture whose edges do not match', async () => {
-    const n = 64;
-    // Seamless noise, then the same noise shifted by a non-integer period.
+  it('passes seamless noise and flags noise whose edges do not match', async () => {
+    const n = 256;
     const { tileFbm, sample } = await import('../../core/gen/tile.ts');
-    const good = sample(n, tileFbm(5, { cells: 4, octaves: 4 })).data;
-    const f = tileFbm(5, { cells: 4, octaves: 4 });
-    const bad = sample(n, (u, v) => f(u * 0.83, v * 0.83)).data;
-    const okX = seam(good, n, 'x');
-    expect(okX.edge).toBeLessThanOrEqual(okX.maxInner);
-    const badX = seam(bad, n, 'x');
-    const badY = seam(bad, n, 'y');
-    expect(badX.edge > badX.maxInner || badX.edge > badX.near * 2 + 2e-3).toBe(true);
-    expect(badY.edge > badY.maxInner || badY.edge > badY.near * 2 + 2e-3).toBe(true);
+    for (let seed = 1; seed <= 6; seed++) {
+      const f = tileFbm(seed, { cells: 4, octaves: 5 });
+      const good = sample(n, f).data;
+      expect(seamless(seam(good, n, 'x')) && seamless(seam(good, n, 'y'))).toBe(true);
+      // The same noise stretched so that the tile ends mid-period: a seam.
+      for (const stretch of [0.83, 0.9, 0.95]) {
+        const bad = sample(n, (u, v) => f(u * stretch, v * stretch)).data;
+        expect(seamless(seam(bad, n, 'x')), `seed ${seed} stretch ${stretch} x`).toBe(false);
+        expect(seamless(seam(bad, n, 'y')), `seed ${seed} stretch ${stretch} y`).toBe(false);
+      }
+    }
   });
 });

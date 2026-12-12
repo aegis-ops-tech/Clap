@@ -165,19 +165,34 @@ test('3D: sending a new 1024 px texture to the GPU costs our code less than 50 m
   expect(ms).toBeLessThan(50);
 });
 
+test('with reduced motion the preview stays still, and turns when dragged', async ({ page }) => {
+  await page.goto('./');
+  await waitForTexture(page);
+  await expect(status(page)).toContainText(/Aperçu : (WebGPU|WebGL 2|3D indisponible)/, { timeout: 30_000 });
+  const canvas = page.locator('.viewer-canvas');
+  test.skip(await canvas.isHidden(), 'flat fallback: nothing turns');
+  await page.waitForTimeout(1500);
+  const still = await canvas.screenshot();
+  await page.waitForTimeout(700);
+  expect((await canvas.screenshot()).equals(still)).toBe(true);
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('no canvas');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await canvas.screenshot()).equals(still)).toBe(false);
+});
+
 test.describe('with motion allowed', () => {
   test.use({ reducedMotion: 'no-preference' });
-  test('the preview turns by itself and can be dragged', async ({ page }) => {
+  test('the preview turns by itself', async ({ page }) => {
     await page.goto('./');
     await waitForTexture(page);
     await expect(status(page)).toContainText(/Aperçu : (WebGPU|WebGL 2|3D indisponible)/, { timeout: 30_000 });
     const canvas = page.locator('.viewer-canvas');
-    if (await canvas.isHidden()) return; // flat fallback: nothing turns
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error('no canvas');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 20, { steps: 5 });
-    await page.mouse.up();
+    test.skip(await canvas.isHidden(), 'flat fallback: nothing turns');
+    const first = await canvas.screenshot();
+    await expect.poll(async () => (await canvas.screenshot()).equals(first)).toBe(false);
   });
 });

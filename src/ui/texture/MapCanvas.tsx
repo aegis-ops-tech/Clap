@@ -5,86 +5,37 @@
  */
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { Resource } from '../../core/engine/contract.ts';
+import { viewSteps, type MapView } from './reduce.ts';
 
-export type MapView = 'albedo' | 'normal' | 'height' | 'roughness' | 'lit' | 'tiled';
+export type { MapView } from './reduce.ts';
 
 const MAX_TILE = 512;
 
-/** Value of texel i for the view, as RGB (0–255). */
-function texel(r: Resource, view: MapView, i: number, out: number[]): void {
-  const o = i * 4;
-  if (view === 'albedo' || view === 'tiled' || view === 'normal') {
-    const src = r.data[view === 'normal' ? 'normal' : 'albedo'] as Uint8Array;
-    out[0] = src[o] as number;
-    out[1] = src[o + 1] as number;
-    out[2] = src[o + 2] as number;
-    return;
-  }
-  if (view === 'height' || view === 'roughness') {
-    const v = view === 'height' ? Math.round(((r.data['height'] as Float32Array)[i] as number) * 255) : ((r.data['orm'] as Uint8Array)[o + 1] as number);
-    out[0] = v;
-    out[1] = v;
-    out[2] = v;
-    return;
-  }
-  // Lit: colour × (ambient + light from the upper left, using the normals).
-  const albedo = r.data['albedo'] as Uint8Array;
-  const nor = r.data['normal'] as Uint8Array;
-  const d = ((nor[o] as number) / 127.5 - 1) * -0.45 + ((nor[o + 1] as number) / 127.5 - 1) * 0.55 + ((nor[o + 2] as number) / 127.5 - 1) * 0.7;
-  const k = 0.45 + 0.75 * Math.max(0, d);
-  out[0] = (albedo[o] as number) * k;
-  out[1] = (albedo[o + 1] as number) * k;
-  out[2] = (albedo[o + 2] as number) * k;
-}
-
-/** The view at `side` px (box filter when the texture is larger). */
-export function viewPixels(r: Resource, view: MapView, side: number): Uint8ClampedArray<ArrayBuffer> {
-  const n = Number(r.meta['width']);
-  const f = Math.max(1, Math.round(n / side));
-  const out = new Uint8ClampedArray(side * side * 4);
-  const px = [0, 0, 0];
-  const area = f * f;
-  for (let y = 0; y < side; y++) {
-    for (let x = 0; x < side; x++) {
-      let r0 = 0;
-      let g0 = 0;
-      let b0 = 0;
-      for (let dy = 0; dy < f; dy++) {
-        const row = (y * f + dy) * n;
-        for (let dx = 0; dx < f; dx++) {
-          texel(r, view, row + x * f + dx, px);
-          r0 += px[0] as number;
-          g0 += px[1] as number;
-          b0 += px[2] as number;
-        }
-      }
-      const o = (y * side + x) * 4;
-      out[o] = r0 / area;
-      out[o + 1] = g0 / area;
-      out[o + 2] = b0 / area;
-      out[o + 3] = 255;
-    }
-  }
-  return out;
-}
-
 /**
- * Drawing jobs run one per task, so several maps arriving together never
- * block the interface for long.
+ * Drawing jobs run one step per task, so large maps (2048 px) or several
+ * maps arriving together never block the interface for long. A job returns
+ * true while it has more to do.
  */
-const queue: (() => void)[] = [];
+const queue: (() => boolean)[] = [];
 let pumping = false;
-function schedule(job: () => void): void {
+function schedule(job: () => boolean): void {
   queue.push(job);
   if (pumping) return;
   pumping = true;
   const next = (): void => {
-    const j = queue.shift();
+    const j = queue[0];
     if (!j) {
       pumping = false;
       return;
     }
-    j();
+    let more = false;
+    try {
+      more = j();
+    } catch (err) {
+      // A map that cannot be drawn stays blank; the others still are.
+      console.error(err);
+    }
+    if (!more) queue.shift();
     setTimeout(next, 0);
   };
   setTimeout(next, 0);
@@ -94,18 +45,23 @@ export function MapCanvas({ resource, view, label, className, maxSide }: { resou
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;
+    const n = Number(resource.meta['width']);
+    const tile = Math.min(n, view === 'tiled' ? MAX_TILE / 2 : MAX_TILE, maxSide ?? MAX_TILE);
+    let steps: Generator<void, Uint8ClampedArray<ArrayBuffer>> | null = null;
     schedule(() => {
       const canvas = ref.current;
-      const n = Number(resource.meta['width']);
-      if (cancelled || !canvas || !n) return;
-      const tile = Math.min(n, view === 'tiled' ? MAX_TILE / 2 : MAX_TILE, maxSide ?? MAX_TILE);
-      const img = new ImageData(viewPixels(resource, view, tile), tile, tile);
+      if (cancelled || !canvas || !n) return false;
+      steps ??= viewSteps(resource, view, tile);
+      const s = steps.next();
+      if (!s.done) return true;
+      const img = new ImageData(s.value, tile, tile);
       const repeat = view === 'tiled' ? 3 : 1;
       canvas.width = tile * repeat;
       canvas.height = tile * repeat;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!ctx) return false;
       for (let y = 0; y < repeat; y++) for (let x = 0; x < repeat; x++) ctx.putImageData(img, x * tile, y * tile);
+      return false;
     });
     return () => {
       cancelled = true;

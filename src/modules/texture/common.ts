@@ -125,7 +125,11 @@ export function turingMask(ctx: RunContext, kind: TuringKind, motifs: number, si
   const sim = reactionDiffusion(
     ctx.rng('turing'),
     { grid, feed: params.feed, kill: params.kill, iterations: TURING_STEPS, spacing: TURING_SPACING },
-    stage(ctx, from, mid),
+    // Called every 64 steps: report and check cancellation each time.
+    (step, steps) => {
+      throwIfAborted(ctx.signal);
+      ctx.progress(from + ((mid - from) * step) / steps);
+    },
   );
   const big = resizeWrap(normalize01(sim), size, stage(ctx, mid, to));
   for (let i = 0; i < big.data.length; i++) big.data[i] = smoothstep(0.35, 0.65, big.data[i] as number);

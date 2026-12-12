@@ -10,8 +10,13 @@ class FakeWorker implements AnalyzerWorker {
   postMessage(m: StoryRequest, _transfer: Transferable[]): void {
     this.sent.push(m);
   }
+  private onError: ((e: Event) => void) | null = null;
   addEventListener(type: string, l: (e: never) => void): void {
     if (type === 'message') this.listener = l as (e: MessageEvent<StoryResult>) => void;
+    else this.onError = l as (e: Event) => void;
+  }
+  fail(): void {
+    this.onError?.(new Event('error'));
   }
   terminate(): void {}
   answer(): void {
@@ -46,5 +51,18 @@ describe('StoryAnalyzer', () => {
     expect(results[0]?.types.slice(0, 4)).toEqual(['heading', 'blank', 'character', 'dialogue']);
     expect(results[0]?.play.scenes).toHaveLength(1);
     expect(results[0]?.issues.map((i) => i.kind)).toEqual(['missing-place', 'missing-character']);
+  });
+
+  it('redoes the request in flight on this thread when the worker fails', async () => {
+    const w = new FakeWorker();
+    const results: number[] = [];
+    const a = new StoryAnalyzer((r) => results.push(r.version), () => w);
+    a.request({ version: 1, text: 'INT. A — JOUR\n', context: ctx });
+    w.fail();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(results).toEqual([1]);
+    a.request({ version: 2, text: 'INT. B — NUIT\n', context: ctx });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(results).toEqual([1, 2]);
   });
 });

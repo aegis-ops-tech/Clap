@@ -29,14 +29,30 @@ function sceneBlocks(lines: readonly Line[], scenes: readonly { line: number; en
   });
 }
 
-/** Line breaks at the end, with the spaces or tabs of blank lines between them. */
-const TRAILING_EOL = /(?:(?:\r\n|\n|\r)[ \t]*)*$/;
+/**
+ * Where the block's trailing line breaks start (with the spaces or tabs of
+ * the blank lines between them). A scan from the end: a regular expression
+ * here backtracks exponentially on runs of "\r\n".
+ */
+export function trailingEolStart(block: string): number {
+  let start = block.length;
+  let i = block.length;
+  for (;;) {
+    while (i > 0 && (block[i - 1] === ' ' || block[i - 1] === '\t')) i--;
+    if (i > 0 && (block[i - 1] === '\n' || block[i - 1] === '\r')) {
+      i--;
+      start = i;
+    } else {
+      return start;
+    }
+  }
+}
 
 /** A block's text without its line breaks at the end. */
-const body = (block: string): string => block.replace(TRAILING_EOL, '');
+const body = (block: string): string => block.slice(0, trailingEolStart(block));
 
 /** Line breaks ending a block ("\n\n", "\n" or none at the very end). */
-const tail = (block: string): string => TRAILING_EOL.exec(block)?.[0] ?? '';
+const tail = (block: string): string => block.slice(trailingEolStart(block));
 
 /**
  * Moves scene `from` so that it becomes scene `to` (indices in the scene

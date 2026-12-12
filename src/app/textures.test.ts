@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '../core/engine/contract.ts';
 import { normalize, type Schema } from '../core/settings/schema.ts';
 import type { Project } from '../storage/project.ts';
-import { mapImage, textureFiles } from './textureFiles.ts';
+import { MAP_DATA, mapImage, textureFiles, type TextureMap } from './textureFiles.ts';
 import {
+  isUsed,
   library,
   openFromLibrary,
   removeFromLibrary,
@@ -63,6 +64,8 @@ describe('texture workshop state', () => {
   it('refuses to remove a texture used as an input', () => {
     const { project: p, id } = saveToLibrary(project(), 'Sol');
     const used: Project = { ...p, graph: { nodes: { ...p.graph.nodes, scene: { id: 'scene', module: 'x', seed: 1, settings: {}, inputs: { floor: id } } } } };
+    expect(isUsed(used, id)).toBe(true);
+    expect(isUsed(p, id)).toBe(false);
     expect(removeFromLibrary(used, id)).toBe(used);
   });
 });
@@ -81,6 +84,9 @@ describe('texture variants', () => {
         expect(v.settings['resolution']).toBe('1024');
         expect(normalize(def.settings as Schema, v.settings)).toEqual(v.settings);
       }
+      const locked = variants(def, 7, base, 0, true);
+      expect(locked.every((v) => v.seed === 7)).toBe(true);
+      expect(locked.map((v) => v.settings)).toEqual(a.map((v) => v.settings));
       expect(a.some((v) => JSON.stringify(v.settings) !== JSON.stringify(normalize(def.settings, base)))).toBe(true);
     }
   });
@@ -110,6 +116,13 @@ describe('texture export', () => {
     expect([hm.data[0], hm.data[1]]).toEqual([0, 65535]);
     const rough = mapImage(r, 'roughness');
     expect([...rough.data]).toEqual(Array.from({ length: n }, (_, i) => 101 + i * 4));
+  });
+
+  it('makes each map from its own data only (the worker gets just that)', () => {
+    for (const m of ['albedo', 'normal', 'height', 'roughness'] as TextureMap[]) {
+      const only = { ...r, data: { [MAP_DATA[m]]: r.data[MAP_DATA[m]] } } as unknown as Resource;
+      expect(mapImage(only, m)).toEqual(mapImage(r, m));
+    }
   });
 
   it('exports one PNG or a zip of several', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dominantEol, moveScene } from './edit.ts';
+import { dominantEol, moveScene, trailingEolStart } from './edit.ts';
 import { parseScreenplay } from './parse.ts';
 import { EXAMPLE_SCREENPLAY, generateScreenplay } from './samples.ts';
 
@@ -58,5 +58,22 @@ describe('moveScene', () => {
     expect(dominantEol('a')).toBe('\n');
     const crlf = text.replaceAll('\n', '\r\n');
     expect(moveScene(crlf, 0, 1)).not.toMatch(/[^\r]\n/);
+  });
+});
+
+describe('trailing line breaks', () => {
+  it('finds the same start as the former regular expression', () => {
+    const OLD = /(?:(?:\r\n|\n|\r)[ \t]*)*$/;
+    const parts = ['a', ' ', '\t', '\n', '\r', '\r\n'];
+    // Every string of up to 5 parts.
+    let all = [''];
+    for (let len = 0; len < 5; len++) all = all.flatMap((s) => [s, ...parts.map((p) => s + p)]);
+    for (const s of new Set(all)) expect(trailingEolStart(s), JSON.stringify(s)).toBe(OLD.exec(s)?.index);
+  });
+
+  it('stays fast on long runs of Windows blank lines', () => {
+    const text = `INT. A - JOUR\r\n\r\nAction.${'\r\n'.repeat(60)}Suite.\r\n\r\nINT. B - NUIT\r\n\r\nFin.\r\n`;
+    // Before the fix, 30 blank lines here took seconds; now it is linear.
+    expect(moveScene(moveScene(text, 0, 1), 1, 0)).toBe(text);
   });
 });

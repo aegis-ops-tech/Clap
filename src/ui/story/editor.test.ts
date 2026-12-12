@@ -50,6 +50,13 @@ describe('dialogue role', () => {
   it('reads names and speech from the text', () => {
     expect([1, 3, 4, 5, 7, 8, 10].map((n) => dialogueRole(doc, n))).toEqual([null, 'name', 'speech', 'speech', 'name', 'speech', null]);
   });
+
+  it('does not take headings, sections or transitions for names', () => {
+    for (const head of ['.CUISINE — NUIT', 'EXT/INT. RUE — JOUR', 'INTERIEUR CAVE — NUIT', '# ACTE 2', '>FONDU<', 'FONDU AU NOIR.', '=== ', '~LA LA']) {
+      const d = Text.of([head, 'Zoé entre.']);
+      expect([dialogueRole(d, 1), dialogueRole(d, 2)], head).toEqual([null, null]);
+    }
+  });
 });
 
 it('writes every line ending as the given one', () => {

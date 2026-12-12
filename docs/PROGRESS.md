@@ -6,7 +6,7 @@
 | 0 | Socle autonome | Fait (voir ci-dessous) |
 | 1a | Noyau reproductible, workers, stockage, projets | Fait (voir ci-dessous) |
 | 1b | Écriture du scénario et du contexte | Fait (voir ci-dessous) |
-| 2 | Textures | À faire |
+| 2 | Textures | Fait (voir ci-dessous) |
 | 3 | Environnements | À faire |
 | 4 | Caméra et export | À faire |
 | 5 | Génome et maillage | À faire |
@@ -40,7 +40,7 @@ Reste à faire / limites :
 - En ligne sur https://aegis-ops-tech.github.io/Clap/ (GitHub Pages), publié par GitHub Actions seulement si `pnpm check` et `pnpm e2e` passent.
 - Les écrans sont vides : ils seront remplis bloc par bloc.
 - Le tiroir de réglages sur téléphone (SPEC § 2.2) arrivera avec les premiers réglages (bloc 1 ou 2).
-- Captures de référence comparées automatiquement (SPEC § 4) : à partir du bloc 2.
+- Captures de référence comparées automatiquement (SPEC § 4) : en place depuis le bloc 2.
 
 ## Bloc 1a — Noyau, workers, stockage, projets (2026-12-12)
 
@@ -85,3 +85,28 @@ Reste à faire / limites :
 - Le lien d'une fiche vers un personnage ou un décor de la bibliothèque arrive aux blocs 3 et 5 (grisé pour l'instant).
 - La voix enregistrée se choisit dans la fiche mais s'enregistre au bloc 9.
 - Le test des 200 scènes tourne sur un ordinateur : la fluidité est à confirmer sur le téléphone.
+
+## Bloc 2 — Atelier de textures (2026-12-12)
+
+Fait :
+- Générateurs répétables sans raccord : somme fractale et Voronoï à périodes entières, réaction-diffusion (motifs de Turing, nombre de pas fixé), automate cellulaire sur un tore.
+- 10 matières réglables, chacune avec 3 préréglages : pierre, bois, métal, terre, sable, eau, écorce, peau, écailles, pelage. Chacune donne couleur, relief, normales, rugosité (et occlusion, métal), de 256 à 2048 px.
+- Atelier (onglet Créer → Textures) : choix de la matière, aperçu 3D sur sphère ou cube (WebGPU, sinon WebGL 2, sinon vue à plat), qu'on tourne au doigt ; graine avec dé et verrou ; curseurs dans le tiroir (téléphone) ou à droite (ordinateur) ; temps de calcul affiché ; sur ordinateur, les 4 cartes côte à côte et la répétition 3 × 3.
+- 8 variantes par mutation des réglages (même graine, mêmes variantes ; la graine verrouillée est gardée), « Autres variantes ».
+- Bibliothèque dans le projet : enregistrer, renommer, ouvrir, supprimer.
+- Export PNG (couleur, normales, relief en 16 bits, rugosité) ou les 4 cartes en `.zip`, préparé dans un worker. Encodeur PNG écrit par nous.
+- L'essai du moteur reste disponible dans un second onglet.
+
+Vérification (fin de bloc) :
+- `pnpm check` : types, lint, 284 tests unitaires, licences (74 paquets, 0 exception), médias — tout passe.
+- `pnpm e2e` : 156 tests aux 3 largeurs — 153 passent, 3 ignorés (propres au téléphone ou à l'ordinateur) ; les 6 échecs attendus du garde-fou sont comptés comme réussis. Couvre : empreinte du worker égale à la référence, 1024 px en moins de 3 s (642 à 675 ms mesurés), aucune tâche de plus de 50 ms en 1024 et 2048 px (sans 3D), appels WebGL de 6 à 7 ms, repli à plat, rotation au glisser, variantes, bibliothèque, export PNG et zip, capture de référence comparée avec tolérance.
+- Tests unitaires : raccord des bords sur 8 cartes (relief, luminosité, rouge, bleu, rugosité, métal, normales x et y), sur 4 graines et tous les préréglages, avec un contre-test qui prouve qu'un vrai raccord raté est détecté ; bornes (pas de NaN, normales 1 ± 1 %) ; ni uniforme ni noire ; empreinte de référence de chaque préréglage ; chaque matière en 1024 px en moins de 3 s.
+- Reviewer : 4 écarts (verrou de graine ignoré par les variantes, propriétés testées sur une seule graine, raccord contrôlé sur deux cartes seulement, captures de référence absentes) et des points mineurs (tâche longue en 2048 px, libellé « Annuler le calcul », test de rotation sans vérification) — corrigés et testés.
+- /code-review du bloc 2 : 6 défauts importants (texture écrasée sur le cube, file de dessin bloquée par une erreur, export qui pouvait attendre sans fin, empreinte recalculée sur l'interface, cartes 3D mélangées un instant, suppression annoncée à tort) et 3 mineurs — tous corrigés.
+- /code-review a aussi trouvé 3 défauts importants du bloc 1b (scénario figé par une expression régulière sur les fins de ligne Windows, analyse perdue si le worker tombe, titres de scène pris pour des noms) et 1 mineur (marqueur `!` de Fountain) — corrigés et testés.
+- Captures 390 / 1366 / 1920 px faites.
+
+Reste à faire / limites :
+- Le navigateur de test n'a pas de carte graphique : la fluidité de l'aperçu 3D (30 images/s) et le passage par WebGPU sont à confirmer sur le téléphone.
+- Les textures de la bibliothèque seront utilisées par les décors (bloc 3) et les créatures (bloc 5).
+- Défaut mineur laissé : annuler un import de scénario aux fins de ligne différentes garde les nouvelles fins de ligne.

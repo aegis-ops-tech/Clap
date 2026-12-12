@@ -62,9 +62,14 @@ export function Preview3D({ resource, shape, onBackend }: { resource: Resource |
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(el);
-    const io = new IntersectionObserver(([entry]) => viewer.setVisible(Boolean(entry?.isIntersecting) && !document.hidden));
+    // Drawn only when on screen and in a visible tab: both are tracked.
+    let onScreen = true;
+    const io = new IntersectionObserver(([entry]) => {
+      onScreen = Boolean(entry?.isIntersecting);
+      viewer.setVisible(onScreen && !document.hidden);
+    });
     io.observe(el);
-    const onVis = (): void => viewer.setVisible(!document.hidden);
+    const onVis = (): void => viewer.setVisible(onScreen && !document.hidden);
     document.addEventListener('visibilitychange', onVis);
     return () => {
       ro.disconnect();

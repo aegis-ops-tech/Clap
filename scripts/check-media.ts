@@ -40,4 +40,4 @@ if (bad.length > 0) {
   console.error('Every image, sound and 3D model must be computed by our code.');
   process.exit(1);
 }
-console.log(`Media check passed: ${files.length} files scanned, no image, sound, video, 3D model or font file.`);
+console.log(`Media check passed: ${files.length} files scanned, no image (other than our own test screenshots), sound, video, 3D model or font file.`);

@@ -74,9 +74,14 @@ export function renameInLibrary(p: Project, id: string, name: string): Project {
   return { ...p, graph: { ...p.graph, nodes: { ...p.graph.nodes, [id]: { ...n, label: cleanName(name) } } } };
 }
 
+/** Whether another node uses this saved texture as an input. */
+export function isUsed(p: Project, id: string): boolean {
+  return Object.values(p.graph.nodes).some((n) => Object.values(n.inputs).includes(id));
+}
+
 /** Removes a saved texture, unless another node uses it as an input. */
 export function removeFromLibrary(p: Project, id: string): Project {
-  if (Object.values(p.graph.nodes).some((n) => Object.values(n.inputs).includes(id))) return p;
+  if (isUsed(p, id)) return p;
   const nodes = { ...p.graph.nodes };
   delete nodes[id];
   return { ...p, graph: { ...p.graph, nodes } };
@@ -136,8 +141,9 @@ function mutateField(field: Field, value: JsonValue, rng: Rng, strength: number)
  * Eight variants of the current settings: each gets a new seed and a few
  * settings nudged (never the size). Same seed, settings and round, same
  * variants. Settings come back normalised (in bounds, on their step).
+ * With `keepSeed` (the seed is locked), every variant keeps `seed`.
  */
-export function variants(def: ModuleDef<Schema>, seed: number, settings: Record<string, JsonValue>, round: number, count = 8): Variant[] {
+export function variants(def: ModuleDef<Schema>, seed: number, settings: Record<string, JsonValue>, round: number, keepSeed = false, count = 8): Variant[] {
   const base = normalize(def.settings, settings) as Record<string, JsonValue>;
   return Array.from({ length: count }, (_, i) => {
     const rng = new Rng(derive(seed, `variant-${round}-${i}`));
@@ -146,6 +152,7 @@ export function variants(def: ModuleDef<Schema>, seed: number, settings: Record<
       const v = base[key] as JsonValue;
       out[key] = key === 'resolution' ? v : mutateField(field, v, rng, 1);
     }
-    return { seed: rng.u32(), settings: normalize(def.settings, out) as Record<string, JsonValue> };
+    const next = rng.u32();
+    return { seed: keepSeed ? seed : next, settings: normalize(def.settings, out) as Record<string, JsonValue> };
   });
 }

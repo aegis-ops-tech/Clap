@@ -33,7 +33,16 @@ export function extensionOf(path: string): string {
   return dot <= 0 ? '' : base.slice(dot + 1).toLowerCase();
 }
 
+/**
+ * Reference screenshots that our end-to-end tests take of our own app
+ * (Playwright: e2e/<name>.spec.ts-snapshots/<image>.png). They are pictures
+ * of what our code computed, not imported media.
+ */
+export function isOwnScreenshot(path: string): boolean {
+  return /^e2e\/[\w-]+\.spec\.ts-snapshots\/[\w-]+\.png$/.test(path);
+}
+
 export function findForbiddenMedia(paths: readonly string[], allowlist: readonly string[] = []): string[] {
   const allowed = new Set(allowlist);
-  return paths.filter((p) => MEDIA_EXTENSIONS.has(extensionOf(p)) && !allowed.has(p)).toSorted();
+  return paths.filter((p) => MEDIA_EXTENSIONS.has(extensionOf(p)) && !allowed.has(p) && !isOwnScreenshot(p)).toSorted();
 }

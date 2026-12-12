@@ -53,3 +53,28 @@ test('the flat fallback works, with no long task while a 1024 px texture is comp
   console.log(`Long tasks, 1024 px (${page.viewportSize()?.width} px): ${tasks.map((t) => Math.round(t)).join(', ') || 'none'}`);
   expect(tasks.filter((t) => t > 50)).toEqual([]);
 });
+
+test('a 2048 px texture is shown without a long task', async ({ page }) => {
+  await watchLongTasks(page);
+  await page.goto('./');
+  await waitForTexture(page);
+  await page.waitForTimeout(1000);
+  const tasks = await measureSizeChange(page, '2048');
+  console.log(`Long tasks, 2048 px (${page.viewportSize()?.width} px): ${tasks.map((t) => Math.round(t)).join(', ') || 'none'}`);
+  expect(tasks.filter((t) => t > 50)).toEqual([]);
+});
+
+// SPEC § 4: screenshots compared with a tolerance. The 2D views are exact
+// pixels (no font, no 3D), so they are stable from one run to the next.
+test('the stone texture looks the same as the reference screenshot', async ({ page }) => {
+  await page.goto('./');
+  await waitForTexture(page);
+  await openSettings(page);
+  await page.getByRole('textbox', { name: 'Graine' }).fill('00000007');
+  await closeSettings(page);
+  await expect(page.getByTestId('texture-hash')).toHaveAttribute('title', /./, { timeout: 30_000 });
+  await expect(status(page)).toContainText(/Calculée en|Prête/, { timeout: 30_000 });
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  const view = wide ? page.getByRole('img', { name: 'Répétition 3 × 3 pour vérifier les raccords' }) : page.getByRole('img', { name: 'Aperçu à plat de la texture' });
+  await expect(view).toHaveScreenshot('pierre-graine-7.png', { maxDiffPixelRatio: 0.01 });
+});

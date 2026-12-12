@@ -32,7 +32,7 @@ function exportLine(lines: readonly Line[], i: number): string {
     case 'action': {
       if (t.trim().startsWith('!') || !misreadAction(lines, i)) return t;
       // Fountain's marker for "this is action".
-      return t.replace(/^(\s*)/, '$1!');
+      return `!${t}`;
     }
     case 'transition': {
       const trimmed = t.trim();

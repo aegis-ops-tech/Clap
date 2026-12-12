@@ -23,4 +23,18 @@ describe('media policy', () => {
     expect(isIgnoredDir('node_modules', false)).toBe(true);
     expect(isIgnoredDir('src', true)).toBe(false);
   });
+
+  it('accepts only our own test screenshots, nothing else that looks like them', () => {
+    const ok = 'e2e/texture-flat.spec.ts-snapshots/pierre-graine-7-phone-390-linux.png';
+    expect(findForbiddenMedia([ok])).toEqual([]);
+    for (const bad of [
+      'e2e/texture-flat.spec.ts-snapshots/photo.jpg',
+      'e2e/texture-flat.spec.ts-snapshots/sub/a.png',
+      'src/texture-flat.spec.ts-snapshots/a.png',
+      'e2e/stock-snapshots/a.png',
+      'e2e/../public/a.png',
+    ]) {
+      expect(findForbiddenMedia([bad]), bad).toEqual([bad]);
+    }
+  });
 });

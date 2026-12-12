@@ -83,3 +83,22 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Identifiants des fiches | `c1`, `c2`… `p1`… (le plus petit libre) | Pas de hasard : mêmes gestes, même projet. |
 | Styles de CodeMirror | La CSP accepte les balises `<style>` portant un jeton fixe (`nonce`) ; les scripts restent limités à nos fichiers | CodeMirror crée ses styles à l'exécution. Le jeton ne laisse passer que des balises `<style>` marquées, aucun attribut `style`. |
 | Plan sur téléphone | Bouton « Plan » au-dessus de l'éditeur | Le glissement depuis le bord gauche est déjà le geste « retour » d'Android. |
+
+## 2026-12-12 — Bloc 2 (atelier de textures)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Aperçu 3D | Three.js 0.187 (MIT), `WebGPURenderer` qui se replie seul sur WebGL 2 ; vue à plat si la 3D manque ; chargé seulement à l'ouverture de l'atelier | CLAUDE.md (pile, repli). |
+| Éclairage | Petit « studio » calculé par notre code (`PMREMGenerator.fromScene`), pas `RoomEnvironment` | Pas d'image d'environnement ; `RoomEnvironment` importe tout l'ancien moteur WebGL. |
+| Rendu | Image dessinée seulement quand quelque chose change ; rotation automatique coupée si l'appareil demande moins d'animations ; arrêt hors écran ou onglet caché | Batterie du téléphone, 30 images/s. |
+| Cartes | Couleur (sRGB), normales (convention OpenGL), relief (nombres à virgule de 0 à 1), ORM à la façon glTF (R occlusion, G rugosité, B métal) | Formats standard, réutilisables par les blocs 3 à 5 et à l'export. |
+| Raccord sans couture | Bruits à périodes entières, Voronoï et simulations sur un tore ; bois décalé d'une demi-planche | SPEC § 5.2 ; testé sur 8 cartes, plusieurs graines et tous les préréglages. |
+| Test du raccord | Le saut au bord ne dépasse pas de plus de 5 % le plus grand saut intérieur, ni 3 fois le plus grand saut à 8 colonnes du bord | Sur une texture sans couture, le bord est le plus grand saut une fois sur 256 par hasard ; une vraie couture dépasse de loin (contre-test). |
+| Motifs de Turing | Gray-Scott, 2000 pas fixes, gouttes de départ espacées de 20 cellules, grille de 64 à 192 puis agrandie | Paramètres mesurés : taches et rayures nettes en moins d'une seconde. |
+| Cache des textures | En mémoire (200 Mo, la plus ancienne sort d'abord), pas dans OPFS | Le calcul est rapide et reproductible ; OPFS n'a pas d'éviction, des centaines de réglages essayés l'auraient rempli. |
+| Variantes | 8 essais tirés d'une graine dérivée de la graine et du tour ; la taille ne change jamais ; graine gardée si elle est verrouillée | Même graine, mêmes variantes ; SPEC § 2.3 (verrou). |
+| Bibliothèque | Nœuds `tex-N` avec un nom dans le graphe du projet ; suppression refusée si un autre nœud s'en sert | Sauvegardée et exportée avec le projet ; prête pour les décors. |
+| Export PNG | Encodeur écrit par nous (`CompressionStream`), relief en gris 16 bits, 4 cartes en `.zip` ; dans un worker, avec repli ; seules les cartes demandées sont envoyées ; abandon après 2 minutes | Aucune dépendance ; mémoire du téléphone en 2048 px. |
+| Fluidité de l'interface | Réductions d'image (cartes 2D, aperçu 3D plafonné à 1024 px) faites par bandes de lignes, une bande par tâche ou par image | Aucune tâche de plus de 50 ms, même en 2048 px (testé). |
+| Tests e2e | Animations réduites par défaut ; tâches longues mesurées sans 3D (la 3D logicielle du navigateur de test est lente), temps des appels WebGL mesuré à part | Mesure notre code, pas le moteur 3D logiciel. |
+| Captures de référence | Comparées avec 1 % de tolérance, sur les vues 2D (pixels exacts) ; les fichiers `e2e/*.spec.ts-snapshots/*.png` sont acceptés par le contrôle des médias | Ce sont des images de notre propre application, pas des médias tiers. |

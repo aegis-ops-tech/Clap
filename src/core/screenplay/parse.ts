@@ -43,7 +43,7 @@ const TITLE_KEYS = new Set(
 
 // "EST" (establishing) needs its dot: "Est" starts many French sentences.
 const HEADING_RE = /^\s*(?:(?:int\.?\/ext|ext\.?\/int|i\/e|int|ext|interieur|exterieur)[.\s]|est\.)/i;
-const isHeadingText = (t: string): boolean => HEADING_RE.test(`${t.normalize('NFD').replace(/\p{M}/gu, '')} `);
+export const isHeadingText = (t: string): boolean => HEADING_RE.test(`${t.normalize('NFD').replace(/\p{M}/gu, '')} `);
 const NOTE_ONLY_RE = /^\s*\[\[[\s\S]*\]\]\s*$/;
 const PARENTHETICAL_RE = /^\s*\(.*\)\s*$/;
 const CUE_EXTENSION_RE = /\s*\([^)]*\)\s*$/;

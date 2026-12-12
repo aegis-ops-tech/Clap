@@ -22,6 +22,14 @@ export const MAP_FILES: Record<TextureMap, string> = {
   roughness: 'rugosite',
 };
 
+/** The resource data each map is made from. */
+export const MAP_DATA: Record<TextureMap, string> = {
+  albedo: 'albedo',
+  normal: 'normal',
+  height: 'height',
+  roughness: 'orm',
+};
+
 function rgb(rgba: Uint8Array): Uint8Array {
   const out = new Uint8Array((rgba.length / 4) * 3);
   for (let i = 0, o = 0; i < rgba.length; i += 4, o += 3) {

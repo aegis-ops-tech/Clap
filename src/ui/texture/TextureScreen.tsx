@@ -12,6 +12,7 @@ import type { ProjectsApi } from '../../app/useProjects.ts';
 import { textureMemory } from '../../app/memoryCache.ts';
 import { MAP_LABELS, type TextureMap } from '../../app/textureFiles.ts';
 import {
+  isUsed,
   library,
   openFromLibrary,
   removeFromLibrary,
@@ -145,7 +146,7 @@ export function TextureScreen({ api, project, wide, inspector }: { api: Projects
   const shown = state.resource;
   const resource = current && state.status === 'done' ? state.resource : null;
   const items = library(project);
-  const options = variants(def, node.seed, node.settings, round);
+  const options = variants(def, node.seed, node.settings, round, seedLocked);
 
   useEffect(() => {
     if (!notice) return;
@@ -228,7 +229,7 @@ export function TextureScreen({ api, project, wide, inspector }: { api: Projects
           <div className="actions">
             {state.status === 'running' ? (
               <button type="button" className="button" onClick={cancel}>
-                Annuler
+                Annuler le calcul
               </button>
             ) : (
               <button type="button" className="button" onClick={run}>
@@ -288,7 +289,9 @@ export function TextureScreen({ api, project, wide, inspector }: { api: Projects
             Autres variantes
           </button>
         </div>
-        <p className="muted small">Huit essais à partir des réglages actuels. Touchez-en un pour le reprendre.</p>
+        <p className="muted small">
+          Huit essais à partir des réglages actuels{seedLocked ? ', avec la graine verrouillée' : ''}. Touchez-en un pour le reprendre.
+        </p>
         <ul className="variant-grid">
           {options.map((v, i) => {
             const vNode: GraphNode = { id: `variant-${i}`, module: node.module, seed: v.seed, settings: v.settings, inputs: {} };
@@ -327,6 +330,10 @@ export function TextureScreen({ api, project, wide, inspector }: { api: Projects
                 }}
                 onRename={(name) => api.update((p) => renameInLibrary(p, item.id, name))}
                 onRemove={() => {
+                  if (isUsed(project, item.id)) {
+                    setNotice(`« ${item.name} » est utilisée ailleurs dans le projet : elle est gardée.`);
+                    return;
+                  }
                   api.update((p) => removeFromLibrary(p, item.id));
                   setNotice(`« ${item.name} » supprimée.`);
                 }}

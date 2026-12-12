@@ -17,6 +17,9 @@ export class StoryAnalyzer {
   private worker: AnalyzerWorker | null;
   private busy = false;
   private queued: StoryRequest | null = null;
+  /** The request the worker is working on, to send again if it fails. */
+  private inFlight: StoryRequest | null = null;
+  private disposed = false;
   private readonly onResult: (r: StoryResult) => void;
 
   constructor(onResult: (r: StoryResult) => void, createWorker: (() => AnalyzerWorker) | null = defaultWorker) {
@@ -33,6 +36,9 @@ export class StoryAnalyzer {
       this.worker?.terminate();
       this.worker = null;
       this.busy = false;
+      // The request it was working on is redone here, unless a newer one waits.
+      this.queued ??= this.inFlight;
+      this.inFlight = null;
       if (this.queued) this.flushQueue();
     });
   }
@@ -43,6 +49,7 @@ export class StoryAnalyzer {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.worker?.terminate();
     this.worker = null;
     this.queued = null;
@@ -54,14 +61,29 @@ export class StoryAnalyzer {
     this.queued = null;
     this.busy = true;
     if (this.worker) {
+      this.inFlight = req;
       this.worker.postMessage(req, []);
     } else {
-      setTimeout(() => this.done({ version: req.version, ...analyzeText(req.text, req.context) }), 0);
+      setTimeout(() => {
+        if (this.disposed) return;
+        let result: StoryResult;
+        try {
+          result = { version: req.version, ...analyzeText(req.text, req.context) };
+        } catch {
+          // A text the analysis cannot read: skip it, keep the next ones going.
+          this.busy = false;
+          if (this.queued) this.flushQueue();
+          return;
+        }
+        this.done(result);
+      }, 0);
     }
   }
 
   private done(result: StoryResult): void {
+    if (this.disposed) return;
     this.busy = false;
+    this.inFlight = null;
     this.onResult(result);
     if (this.queued) this.flushQueue();
   }

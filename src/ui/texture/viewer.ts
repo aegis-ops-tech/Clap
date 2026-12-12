@@ -36,17 +36,23 @@ export type Backend = 'webgpu' | 'webgl2';
 /** Largest texture side sent to the GPU for the preview. */
 const PREVIEW_MAX = 1024;
 
+/** Source texels read per step (one step per frame keeps 30 fps on a phone). */
+const STEP_TEXELS = 1 << 17;
+
 /**
  * Prepares a map for the GPU: halves it (box filter) until it fits the
  * preview, and flips the rows (image rows go down, texture v goes up).
+ * Works a band of rows per step; the result is the generator's value.
  */
-export function previewData(src: Uint8Array, size: number): { data: Uint8Array<ArrayBuffer>; size: number } {
+export function* previewSteps(src: Uint8Array, size: number): Generator<void, { data: Uint8Array<ArrayBuffer>; size: number }> {
   let data = src;
   let n = size;
   while (n > PREVIEW_MAX) {
     const h = n / 2;
     const half = new Uint8Array(h * h * 4);
+    const band = Math.max(1, Math.floor(STEP_TEXELS / (4 * h)));
     for (let y = 0; y < h; y++) {
+      if (y > 0 && y % band === 0) yield;
       for (let x = 0; x < h; x++) {
         const a = (2 * y * n + 2 * x) * 4;
         const b = a + n * 4;
@@ -56,6 +62,7 @@ export function previewData(src: Uint8Array, size: number): { data: Uint8Array<A
     }
     data = half;
     n = h;
+    yield;
   }
   const out = new Uint8Array(data.length);
   const stride = n * 4;
@@ -73,7 +80,6 @@ function makeTexture(data: Uint8Array<ArrayBuffer>, size: number, srgb: boolean)
   t.anisotropy = 4;
   t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
   // Twice around the sphere keeps the texels square.
-  t.repeat.set(2, 1);
   t.needsUpdate = true;
   return t;
 }
@@ -106,8 +112,10 @@ export class MaterialViewer {
   private readonly sphere: Mesh;
   private readonly cube: Mesh;
   private textures: Partial<Record<Slot, DataTexture>> = {};
-  /** Maps waiting to be sent to the GPU, one per frame. */
-  private uploads: { slot: Slot; data: Uint8Array; size: number }[] = [];
+  /** Maps being prepared for the GPU, one step per frame. */
+  private uploads: { slot: Slot; steps: Generator<void, { data: Uint8Array<ArrayBuffer>; size: number }> }[] = [];
+  /** Maps ready for the GPU, applied together when the last one is. */
+  private ready: { slot: Slot; data: Uint8Array<ArrayBuffer>; size: number }[] = [];
   private angle = 0.6;
   private tilt = 0.35;
   private dragging: { x: number; y: number } | null = null;
@@ -120,7 +128,13 @@ export class MaterialViewer {
   private constructor(renderer: WebGPURenderer, backend: Backend) {
     this.renderer = renderer;
     this.backend = backend;
-    this.sphere = new Mesh(new SphereGeometry(1, 96, 64), this.material);
+    // The sphere's u runs once around its equator (twice its height): the
+    // texture repeats twice around so texels stay square. The cube's faces
+    // keep one tile each.
+    const ball = new SphereGeometry(1, 96, 64);
+    const uv = ball.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 2);
+    this.sphere = new Mesh(ball, this.material);
     this.cube = new Mesh(new BoxGeometry(1.45, 1.45, 1.45), this.material);
     this.cube.visible = false;
     this.scene.add(this.sphere, this.cube);
@@ -215,26 +229,39 @@ export class MaterialViewer {
       ['normal', r.data['normal'] as Uint8Array],
       ['orm', r.data['orm'] as Uint8Array],
     ];
-    this.uploads = maps.map(([slot, data]) => ({ slot, data, size }));
-    // First texture: all maps at once (the shader is built for them).
-    if (!this.textures.albedo) while (this.uploads.length > 0) this.uploadNext();
+    this.uploads = maps.map(([slot, data]) => ({ slot, steps: previewSteps(data, size) }));
+    this.ready = [];
     this.dirty = true;
   }
 
-  /** Sends one waiting map to the GPU; spread over frames to stay smooth. */
+  /**
+   * One step of preparing the waiting maps; spread over frames to stay
+   * smooth. The maps are applied together once all are ready, so colour,
+   * normals and roughness always belong to the same texture (and the first
+   * time, the shader is built once for all of them).
+   */
   private uploadNext(): void {
-    const job = this.uploads.shift();
+    const job = this.uploads[0];
     if (!job) return;
-    const { data, size } = previewData(job.data, job.size);
-    const old = this.textures[job.slot];
+    const s = job.steps.next();
+    if (!s.done) return;
+    this.uploads.shift();
+    this.ready.push({ slot: job.slot, ...s.value });
+    if (this.uploads.length > 0) return;
+    for (const m of this.ready) this.apply(m);
+    this.ready = [];
+  }
+
+  private apply({ slot, data, size }: { slot: Slot; data: Uint8Array<ArrayBuffer>; size: number }): void {
+    const old = this.textures[slot];
     if (old && old.image.width === size) {
       old.image.data = data;
       old.needsUpdate = true;
     } else {
-      const t = makeTexture(data, size, job.slot === 'albedo');
-      this.textures[job.slot] = t;
-      if (job.slot === 'albedo') this.material.map = t;
-      else if (job.slot === 'normal') this.material.normalMap = t;
+      const t = makeTexture(data, size, slot === 'albedo');
+      this.textures[slot] = t;
+      if (slot === 'albedo') this.material.map = t;
+      else if (slot === 'normal') this.material.normalMap = t;
       else {
         // glTF layout: occlusion in R, roughness in G, metalness in B.
         this.material.aoMap = t;
