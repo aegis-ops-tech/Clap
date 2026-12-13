@@ -10,6 +10,10 @@ import { BIOMES, BIOME_COLORS, BIOME_ID, type Biome } from './terrain.ts';
 export const GROUND_LAYERS = ['ground', 'sand', 'rock', 'paved'] as const;
 export type GroundLayer = (typeof GROUND_LAYERS)[number];
 
+/** Every texture layer of an environment: the ground's four, the water's ripples, bark and wood of objects. */
+export const TEXTURE_LAYERS = [...GROUND_LAYERS, 'water', 'bark', 'wood'] as const;
+export type TextureLayer = (typeof TEXTURE_LAYERS)[number];
+
 /** Layer of each biome, and whether the biome colour tints it. */
 const LAYER_OF: Record<Biome, [number, boolean]> = {
   water: [1, false],

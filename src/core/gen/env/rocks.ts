@@ -4,12 +4,12 @@
  */
 import { gradientNoise3 } from '../../noise/noise.ts';
 import type { Rng } from '../../rng/rng.ts';
-import { MeshBuilder, topOf, type Mesh, type Rgb } from './mesh.ts';
+import { baseRadius, MeshBuilder, topOf, type Mesh, type Rgb } from './mesh.ts';
 
 export interface RockModel {
   lods: [Mesh, Mesh, Mesh];
   height: number;
-  /** Radius of the flat base. */
+  /** Radius of the flat base (measured on the mesh). */
   foot: number;
   radius: number;
 }
@@ -31,5 +31,5 @@ export function makeRock(rng: Rng, size: number): RockModel {
     return m.build();
   };
   const lods: [Mesh, Mesh, Mesh] = [build(3), build(2), build(1)];
-  return { lods, height: topOf(lods), foot: size * 0.8, radius: size * 1.36 };
+  return { lods, height: topOf(lods), foot: baseRadius(lods), radius: size * 1.36 };
 }

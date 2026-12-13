@@ -7,7 +7,7 @@
 | 1a | Noyau reproductible, workers, stockage, projets | Fait (voir ci-dessous) |
 | 1b | Écriture du scénario et du contexte | Fait (voir ci-dessous) |
 | 2 | Textures | Fait (voir ci-dessous) |
-| 3 | Environnements | À faire |
+| 3 | Environnements | Fait |
 | 4 | Caméra et export | À faire |
 | 5 | Génome et maillage | À faire |
 | 6 | Évolution | À faire |
@@ -110,3 +110,26 @@ Reste à faire / limites :
 - Le navigateur de test n'a pas de carte graphique : la fluidité de l'aperçu 3D (30 images/s) et le passage par WebGPU sont à confirmer sur le téléphone.
 - Les textures de la bibliothèque seront utilisées par les décors (bloc 3) et les créatures (bloc 5).
 - Défaut mineur laissé : annuler un import de scénario aux fins de ligne différentes garde les nouvelles fins de ligne.
+
+## Bloc 3 — Environnements (2026-12-13)
+
+Fait :
+- Terrain en bruit fractal, érosion hydraulique simulée, biomes selon l'altitude et l'humidité (plage seulement près de l'eau, roche sur les pentes raides).
+- Six modèles : forêt, désert, montagne, île, ville (rues et parcelles, catalogue d'immeubles et de maisons par grammaire de formes), intérieur (pièce et meubles).
+- Végétation par L-systèmes, rochers, bâtiments ; instanciation, 3 niveaux de détail, budget d'objets selon la qualité (basse, moyenne, haute ; choisie d'après l'appareil au premier passage).
+- Ciel, soleil, nuages, brouillard, jour et nuit (curseur « Heure »), pluie et neige, eau : appliqués en direct, sans recalcul.
+- Atelier (Créer → Décors) : vue 3D tournée au doigt ou à la souris, vue de dessus sur ordinateur, graine, préréglages du terrain et du décor, 8 variantes, textures de la bibliothèque par couche, « Mes décors » (enregistrer, ouvrir, supprimer).
+- Une seule graine règle tout le décor : objets et textures en découlent.
+
+Vérification (fin de bloc) :
+- `pnpm check` : types, lint, 345 tests unitaires (40 fichiers), licences (74 paquets, 0 exception), médias (202 fichiers) — tout passe.
+- `pnpm e2e` : 172 réussis, 17 ignorés ; les 6 échecs voulus du garde-fou sont comptés comme réussis. Images de référence des six modèles comparées (tolérance 1 %). Mesure au processeur ralenti 4× : décor installé en 11 ms, 7,3 ms de travail par image côté interface (le chiffre d'images/s du navigateur de test, sans carte graphique, n'est pas significatif).
+- Tests unitaires : même graine, même décor ; aucun objet sous le sol ni enterré, sur 12 graines et les trois qualités ; aucun maillage invalide (indices, normales, longueurs) ; budgets ; six modèles en qualité moyenne en moins de 3 s.
+- Reviewer : soleil qui dérivait, pied des rochers, couches en entrée, tests sur plusieurs graines, préréglages et décors personnels, progression — corrigés.
+- /code-review : noms de décors en double, textures perdues à l'enregistrement, graine du décor modifiable sans effet — corrigés et testés.
+- Captures 390 / 1366 / 1920 px faites.
+
+Reste à faire / limites :
+- 30 images/s en qualité moyenne à confirmer sur le téléphone (WebGPU ou WebGL 2).
+- L'aperçu est dessiné sur le fil principal ; le rendu final en worker viendra avec le bloc 4.
+- Mineur : un rocher peut toucher un arbre ; la barre de progression peut démarrer à mi-course quand le terrain est déjà en cache.

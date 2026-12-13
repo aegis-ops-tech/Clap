@@ -6,7 +6,7 @@
  */
 import type { ModuleDef, Resource, ResourceBody } from '../../core/engine/contract.ts';
 import { ModuleError, throwIfAborted } from '../../core/engine/contract.ts';
-import { groundShading } from '../../core/gen/env/ground.ts';
+import { groundShading, TEXTURE_LAYERS } from '../../core/gen/env/ground.ts';
 import { atmosphere, WEATHERS, WEATHER_LABELS, type Weather } from '../../core/gen/env/atmosphere.ts';
 import { SLOTS, type Mesh } from '../../core/gen/env/mesh.ts';
 import { buildScene, LOD_DISTANCES, type Ground, type Instance, type Prototype } from '../../core/gen/env/scene.ts';
@@ -120,7 +120,12 @@ export const scene: ModuleDef<typeof sceneSettings> = {
     lush: { label: 'Luxuriant', values: { vegetation: 1.8, rocks: 1.2 } },
     dusk: { label: 'Crépuscule', values: { hour: 19.5 } },
   },
-  inputs: { terrain: { kind: 'heightfield', label: 'Terrain' } },
+  // The texture layers are optional inputs: the output names those given,
+  // so a later step (camera, export) draws the same textures.
+  inputs: {
+    terrain: { kind: 'heightfield', label: 'Terrain' },
+    ...Object.fromEntries(TEXTURE_LAYERS.map((l) => [`layer-${l}`, { kind: 'texture', label: `Texture : ${l}`, optional: true }])),
+  },
   output: 'environment',
   run({ settings: s, inputs }, ctx): ResourceBody {
     const t = inputs['terrain'];
@@ -149,6 +154,10 @@ export const scene: ModuleDef<typeof sceneSettings> = {
         lodDistances: LOD_DISTANCES[s.quality],
         atmosphere: atmosphere(s.hour, s.weather) as unknown as JsonValue,
         counts,
+        layers: Object.fromEntries(TEXTURE_LAYERS.flatMap((l) => {
+          const r = inputs[`layer-${l}`];
+          return r ? [[l, r.key]] : [];
+        })),
         prototypes: packed.meta,
       },
       data: { ...packed.data, groundNormal: ground.normal, groundTint: ground.tint, groundWeights: ground.weights },

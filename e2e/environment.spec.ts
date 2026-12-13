@@ -77,6 +77,22 @@ test('every template computes, and a variant can be taken', async ({ page }) => 
   await waitForScene(page);
 });
 
+test('a preset and an environment of one\'s own can be used', async ({ page }) => {
+  await openEnvironments(page);
+  await waitForScene(page);
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Luxuriant' }).click();
+  await expect(page.getByRole('slider', { name: /^Végétation/ })).toHaveValue('1.8');
+  await closeSettings(page);
+  await page.getByRole('button', { name: 'Enregistrer ce décor' }).click();
+  await expect(page.getByRole('button', { name: 'Ouvrir « Forêt 1 »' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Ville', exact: true }).click();
+  await page.getByRole('button', { name: 'Ouvrir « Forêt 1 »' }).click();
+  await expect(page.getByRole('radio', { name: 'Forêt', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Supprimer « Forêt 1 »' }).click();
+  await expect(page.getByRole('button', { name: 'Ouvrir « Forêt 1 »' })).toHaveCount(0);
+});
+
 // SPEC § 5.3: reference images of the six templates, compared with a
 // tolerance. Drawn in software here (no GPU), on one width.
 test.describe('reference images', () => {

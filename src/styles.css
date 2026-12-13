@@ -604,3 +604,5 @@ input[type='file'] { max-width: 100%; min-height: var(--tap); }
   .weather-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
   .weather-picker .chip { flex: none; }
 }
+.saved-env { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.saved-env .button:first-child { flex: 1; justify-content: flex-start; min-width: 0; }

@@ -340,3 +340,14 @@ export function topOf(lods: readonly Mesh[]): number {
   for (const m of lods) top = Math.max(top, bounds(m)[4]);
   return Math.round(top * 1e4) / 1e4;
 }
+
+/** Widest horizontal distance from the axis of the vertices on the ground (y ≤ 1 cm). */
+export function baseRadius(lods: readonly Mesh[]): number {
+  let r = 0;
+  for (const m of lods) {
+    for (let i = 0; i < m.position.length; i += 3) {
+      if ((m.position[i + 1] as number) <= 0.01) r = Math.max(r, Math.hypot(m.position[i] as number, m.position[i + 2] as number));
+    }
+  }
+  return Math.ceil(r * 1e4) / 1e4;
+}

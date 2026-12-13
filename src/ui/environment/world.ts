@@ -564,7 +564,8 @@ export class WorldViewer {
     // The light comes from the sun by day, from the moon by night.
     const byDay = a.sun[1] > -0.02;
     const d = byDay ? a.sun : a.moon;
-    this.sun.position.set(d[0] * 100, Math.max(0.05, d[1]) * 100, d[2] * 100);
+    this.lightDir.set(d[0], Math.max(0.05, d[1]), d[2]);
+    this.aimSun();
     this.sun.color.copy(byDay ? lit(a.sunColor) : new Color(0.55, 0.62, 0.8));
     this.sun.intensity = byDay ? a.sunIntensity : 0.12;
     this.hemi.color.copy(lit(a.ambient));
@@ -693,8 +694,7 @@ export class WorldViewer {
     this.applyFog();
     this.sky.position.copy(this.camera.position);
     this.sky.scale.setScalar(this.camera.far * 0.9);
-    this.sun.target.position.copy(this.camera.position);
-    this.sun.position.add(this.camera.position);
+    this.aimSun();
     this.projView.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.projView);
     const planes: Plane[] = this.frustum.planes.map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]);
@@ -711,6 +711,14 @@ export class WorldViewer {
   }
 
   private fogDensity = 0.001;
+  /** Direction towards the light (sun by day, moon by night). */
+  private readonly lightDir = new Vector3(0, 1, 0);
+
+  /** The light keeps its direction and follows the camera (its shadows stay sharp near it). */
+  private aimSun(): void {
+    this.sun.target.position.copy(this.camera.position);
+    this.sun.position.copy(this.camera.position).addScaledVector(this.lightDir, 100);
+  }
 
   /**
    * Fog thins when the camera stands far back (large mountains), so the

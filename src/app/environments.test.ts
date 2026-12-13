@@ -15,6 +15,11 @@ import {
   withQuality,
   withScene,
   withTemplate,
+  withTerrain,
+  saveEnvironment,
+  savedEnvironments,
+  openEnvironment,
+  removeEnvironment,
 } from './environments.ts';
 import { saveToLibrary, withMaterial } from './textures.ts';
 
@@ -29,6 +34,9 @@ const project = (): Project => ({
   files: {},
 });
 
+const terrainSeed = (p: Project): number => (p.graph.nodes[TERRAIN_NODE] as { seed: number }).seed;
+const same = (p: Project): Project => withTerrain(p, { seed: 7 });
+
 describe('environment workshop state', () => {
   it('links the scene to the terrain and gives each template its defaults', () => {
     const p = withTemplate(project(), 'island');
@@ -41,6 +49,16 @@ describe('environment workshop state', () => {
     // Layers follow the template: wooden floor indoors, cobbles in town.
     expect(layerNode(withTemplate(p, 'interior'), 'paved').module).toBe('texture.wood');
     expect(layerNode(city, 'paved').module).toBe('texture.stone');
+  });
+
+  it('derives the objects\' seed from the one seed shown', () => {
+    const a = withTemplate(project(), 'forest');
+    const b = withTemplate({ ...project(), seed: 999 }, 'forest');
+    expect(terrainSeed(same(a))).toBe(7);
+    // Textures chosen by template follow the same seed.
+    expect(layerNode(same(a), 'rock').seed).toBe(layerNode(same(b), 'rock').seed);
+    expect(sceneNode(same(a)).seed).toBe(sceneNode(same(b)).seed);
+    expect(sceneNode(withTerrain(a, { seed: 8 })).seed).not.toBe(sceneNode(same(a)).seed);
   });
 
   it('keeps quality, hour and weather when the template changes', () => {
@@ -87,5 +105,39 @@ describe('environment workshop state', () => {
     }
     const seed = (p.graph.nodes[TERRAIN_NODE] as { seed: number }).seed;
     for (const v of envVariants(p, 0, true)) expect(v.seed).toBe(seed);
+  });
+
+  it('saves an environment of one\'s own and opens it again', () => {
+    let p = withScene(same(withTemplate(project(), 'city')), { settings: { buildings: 1.7, hour: 18 } });
+    const saved = saveEnvironment(p, 'Ma ville');
+    p = saved.project;
+    expect(savedEnvironments(p)).toEqual([{ id: saved.id, name: 'Ma ville 1', template: 'city', seed: 7 }]);
+    p = withTerrain(withTemplate(p, 'desert'), { seed: 99 });
+    p = openEnvironment(p, saved.id);
+    expect(terrainValues(p).template).toBe('city');
+    expect(terrainSeed(p)).toBe(7);
+    expect(sceneValues(p).buildings).toBe(1.7);
+    expect(sceneValues(p).hour).toBe(18);
+    expect(savedEnvironments(removeEnvironment(p, saved.id))).toEqual([]);
+  });
+
+  it('never gives two saved environments the same name', () => {
+    let p = project();
+    for (let i = 0; i < 2; i++) p = saveEnvironment(p, 'Forêt').project;
+    p = removeEnvironment(p, savedEnvironments(p)[0]!.id);
+    const third = saveEnvironment(p, 'Forêt');
+    expect(third.name).toBe('Forêt 1');
+    expect(new Set(savedEnvironments(third.project).map((e) => e.name)).size).toBe(2);
+  });
+
+  it('keeps the textures taken from the library with a saved environment', () => {
+    let p = withMaterial(withTemplate(project(), 'city'), 'texture.metal');
+    const lib = saveToLibrary(p, 'Mon métal');
+    p = withLayer(lib.project, 'rock', lib.id);
+    const saved = saveEnvironment(p, 'Ville');
+    p = withLayer(withLayer(saved.project, 'rock', null), 'wood', lib.id);
+    p = openEnvironment(p, saved.id);
+    expect(layerNode(p, 'rock').module).toBe('texture.metal');
+    expect(isCustomLayer(p, 'wood')).toBe(false);
   });
 });

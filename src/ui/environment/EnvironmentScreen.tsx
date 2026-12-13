@@ -8,6 +8,10 @@ import { useCallback, useEffect, useId, useMemo, useState, type ReactElement, ty
 import { createPortal } from 'react-dom';
 import {
   envVariants,
+  openEnvironment,
+  removeEnvironment,
+  saveEnvironment,
+  savedEnvironments,
   isCustomLayer,
   LAYER_LABELS,
   LAYERS,
@@ -37,7 +41,7 @@ import { atmosphere, WEATHERS, WEATHER_LABELS, type Weather } from '../../core/g
 import { TEMPLATES, TEMPLATE_LABELS, type Quality } from '../../core/gen/env/terrain.ts';
 import type { JsonValue, Schema } from '../../core/settings/schema.ts';
 import { chooseFallbacks, detectCapabilities } from '../../device/capabilities.ts';
-import { sceneSettings } from '../../modules/environment/scene.ts';
+import { scene as sceneModule, sceneSettings } from '../../modules/environment/scene.ts';
 import { terrain as terrainModule, terrainSettings } from '../../modules/environment/terrain.ts';
 import type { Project } from '../../storage/project.ts';
 import type { Services } from '../../storage/services.ts';
@@ -98,6 +102,13 @@ function Settings({ api, project, seedLocked, setSeedLocked, wide, visibility, s
         ))}
       </div>
       <SettingsForm schema={TERRAIN_FIELDS} values={tv as unknown as Record<string, JsonValue>} onChange={(key, value) => api.update((p) => withTerrain(p, { settings: { ...terrainNode(p).settings, [key]: value as JsonValue } }))} />
+      <div className="presets" role="group" aria-label="Préréglages du décor">
+        {Object.entries(sceneModule.presets).map(([id, preset]) => (
+          <button key={id} type="button" className="button small" onClick={() => api.update((p) => withScene(p, { settings: { ...sceneNode(p).settings, ...(preset.values as Record<string, JsonValue>) } }))}>
+            {preset.label}
+          </button>
+        ))}
+      </div>
       <SettingsForm schema={SCENE_FIELDS} values={sv as unknown as Record<string, JsonValue>} onChange={(key, value) => api.update((p) => withScene(p, { settings: { ...sceneNode(p).settings, [key]: value as JsonValue } }))} />
       <label className="field">
         <span className="field-label">Qualité</span>
@@ -194,6 +205,13 @@ export function EnvironmentScreen({ api, project, wide, inspector }: { api: Proj
   const [seedLocked, setSeedLocked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const hourId = useId();
+  const [notice, setNotice] = useState<string | null>(null);
+  const saved = savedEnvironments(project);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const sceneRes = state.resource;
   const terrainRes = state.related[TERRAIN_NODE] ?? null;
@@ -336,6 +354,49 @@ export function EnvironmentScreen({ api, project, wide, inspector }: { api: Proj
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="card texture-library" aria-labelledby="env-saved-title">
+        <div className="card-head">
+          <h2 id="env-saved-title">Mes décors</h2>
+          <button
+            type="button"
+            className="button small primary"
+            disabled={!ready}
+            onClick={() => {
+              let name = '';
+              api.update((p) => {
+                const result = saveEnvironment(p, TEMPLATE_LABELS[templateOf(p)]);
+                name = result.name;
+                return result.project;
+              });
+              if (name !== '') setNotice(`« ${name} » enregistré.`);
+            }}
+          >
+            Enregistrer ce décor
+          </button>
+        </div>
+        {saved.length === 0 ? (
+          <p className="muted">Aucun décor enregistré. « Enregistrer ce décor » garde le modèle, la graine et les réglages dans ce projet.</p>
+        ) : (
+          <ul className="library-list">
+            {saved.map((e) => (
+              <li key={e.id} className="saved-env">
+                <button type="button" className="button" onClick={() => api.update((p) => openEnvironment(p, e.id))} aria-label={`Ouvrir « ${e.name} »`}>
+                  {e.name}
+                </button>
+                <button type="button" className="button small" onClick={() => api.update((p) => removeEnvironment(p, e.id))} aria-label={`Supprimer « ${e.name} »`}>
+                  Supprimer
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
         )}
       </section>
 

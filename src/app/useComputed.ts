@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CancelledError, type Resource } from '../core/engine/contract.ts';
 import { contentHash } from '../core/engine/resource.ts';
-import { evaluateGraph, type GraphNode, type ResourceCache } from '../core/graph/graph.ts';
+import { evaluateGraph, topoOrder, type GraphNode, type ProjectGraph, type ResourceCache } from '../core/graph/graph.ts';
 import type { Services } from '../storage/services.ts';
 import { modulePool } from '../workers/pool.ts';
 import { findModule } from '../workers/registry.ts';
@@ -88,13 +88,19 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
       let hash: string | null = null;
       let ms: number | null = null;
       try {
+        const graph: ProjectGraph = { nodes: { ...Object.fromEntries(depsRef.current.map((d) => [d.id, d])), [current.id]: current } };
+        // One bar for the whole chain: each node fills its share.
+        const order = topoOrder(graph, [current.id]).map((g) => g.id);
         const { resources, computed } = await evaluateGraph(
-          { nodes: { ...Object.fromEntries(depsRef.current.map((d) => [d.id, d])), [current.id]: current } },
+          graph,
           findModule,
           async (def, n, inputs, signal) => {
             const r = await modulePool().run(def.id, n.seed, n.settings, inputs, {
               signal,
-              onProgress: (progress) => setState((s) => (ac.signal.aborted ? s : { ...s, progress })),
+              onProgress: (f) => {
+                const progress = (Math.max(0, order.indexOf(n.id)) + f) / order.length;
+                setState((s) => (ac.signal.aborted ? s : { ...s, progress }));
+              },
             });
             knownHashes.set(r.resource, r.contentHash);
             if (n.id === current.id) {

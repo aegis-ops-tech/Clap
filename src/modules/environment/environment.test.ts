@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CancelledError, type Resource } from '../../core/engine/contract.ts';
+import { Rng } from '../../core/rng/rng.ts';
 import { contentHash } from '../../core/engine/resource.ts';
 import { runModule } from '../../core/engine/runner.ts';
 import { checkMesh, type Mesh, type MeshGroup } from '../../core/gen/env/mesh.ts';
@@ -58,6 +59,50 @@ function lodMesh(e: Resource, l: LodMeta): Mesh {
   };
 }
 
+/** Placement rules, object by object: no floating, nothing buried, water rules, budget. */
+function checkPlacement(t: Resource, e: Resource, quality: 'low' | 'medium' | 'high', label0: string): void {
+    const size = t.meta['size'] as number;
+    const n = t.meta['n'] as number;
+    const height = t.data['height'] as Float32Array;
+    const water = t.meta['waterLevel'] as number | null;
+    const protos = e.meta['prototypes'] as unknown as ProtoMeta[];
+    const inst = e.data['instances'] as Float32Array;
+    const total = inst.length / INSTANCE_STRIDE;
+    expect(total).toBeLessThanOrEqual(BUDGET[quality]);
+    expect(total).toBeGreaterThan(t.meta['template'] === 'interior' ? 5 : 100);
+    expect(protos.reduce((s, p) => s + p.instanceCount, 0)).toBe(total);
+    for (const p of protos) {
+      for (let c = p.instanceStart; c < p.instanceStart + p.instanceCount; c++) {
+        const [x, y, z, rot, s] = inst.subarray(c * INSTANCE_STRIDE, (c + 1) * INSTANCE_STRIDE) as unknown as number[];
+        const label = `${label0} ${p.name} #${c} at ${x?.toFixed(1)}, ${z?.toFixed(1)}`;
+        for (const v of [x, y, z, rot, s]) expect(Number.isFinite(v), label).toBe(true);
+        expect(Math.abs(x as number), label).toBeLessThanOrEqual(size / 2);
+        expect(Math.abs(z as number), label).toBeLessThanOrEqual(size / 2);
+        if (t.meta['template'] === 'interior') {
+          expect(y, label).toBe(0);
+          continue;
+        }
+        const foot = p.foot * (s as number);
+        const [lo, hi] = groundRange(height, n, size, x as number, z as number, foot);
+        // Not floating: the base touches the lowest ground under the foot.
+        expect(y as number, label).toBeCloseTo(lo, 4);
+        expect(y as number, label).toBeLessThanOrEqual(heightAt(height, n, size, x as number, z as number) + 1e-4);
+        // Not buried: the ground under the foot never covers much of the object.
+        expect(hi - (y as number), label).toBeLessThan(maxBury(p.height * (s as number)));
+        if (water !== null) {
+          if (p.aquatic) {
+            expect(hi, label).toBeLessThan(water);
+            expect(lo, label).toBeGreaterThan(water - 0.5);
+          } else {
+            expect(lo, label).toBeGreaterThan(water);
+          }
+        } else {
+          expect(p.aquatic, label).toBe(false);
+        }
+      }
+    }
+}
+
 describe.each(TEMPLATES)('environment: %s', (template) => {
   it('gives the same terrain and scene for the same seed, and others for another seed', async () => {
     const [t, e] = await build(template);
@@ -89,50 +134,39 @@ describe.each(TEMPLATES)('environment: %s', (template) => {
 
   it('puts nothing in the air, under the ground or under water (except reeds), within budget', async () => {
     const [t, e] = await build(template);
-    const size = t.meta['size'] as number;
-    const n = t.meta['n'] as number;
-    const height = t.data['height'] as Float32Array;
-    const water = t.meta['waterLevel'] as number | null;
-    const protos = e.meta['prototypes'] as unknown as ProtoMeta[];
-    const inst = e.data['instances'] as Float32Array;
-    const total = inst.length / INSTANCE_STRIDE;
-    expect(total).toBeLessThanOrEqual(BUDGET.low);
-    expect(total).toBeGreaterThan(template === 'interior' ? 5 : 100);
-    expect(protos.reduce((s, p) => s + p.instanceCount, 0)).toBe(total);
-    for (const p of protos) {
-      for (let c = p.instanceStart; c < p.instanceStart + p.instanceCount; c++) {
-        const [x, y, z, rot, s] = inst.subarray(c * INSTANCE_STRIDE, (c + 1) * INSTANCE_STRIDE) as unknown as number[];
-        const label = `${p.name} #${c} at ${x?.toFixed(1)}, ${z?.toFixed(1)}`;
-        for (const v of [x, y, z, rot, s]) expect(Number.isFinite(v), label).toBe(true);
-        expect(Math.abs(x as number), label).toBeLessThanOrEqual(size / 2);
-        expect(Math.abs(z as number), label).toBeLessThanOrEqual(size / 2);
-        if (template === 'interior') {
-          expect(y, label).toBe(0);
-          continue;
-        }
-        const foot = p.foot * (s as number);
-        const [lo, hi] = groundRange(height, n, size, x as number, z as number, foot);
-        // Not floating: the base touches the lowest ground under the foot.
-        expect(y as number, label).toBeCloseTo(lo, 4);
-        expect(y as number, label).toBeLessThanOrEqual(heightAt(height, n, size, x as number, z as number) + 1e-4);
-        // Not buried: the ground under the foot never covers much of the object.
-        expect(hi - (y as number), label).toBeLessThan(maxBury(p.height * (s as number)));
-        if (water !== null) {
-          if (p.aquatic) {
-            expect(hi, label).toBeLessThan(water);
-            expect(lo, label).toBeGreaterThan(water - 0.5);
-          } else {
-            expect(lo, label).toBeGreaterThan(water);
-          }
-        } else {
-          expect(p.aquatic, label).toBe(false);
-        }
-      }
-    }
+    checkPlacement(t, e, 'low', `${template} seed 7`);
   }, 30_000);
+
+  it('keeps the placement rules on twelve more seeds', async () => {
+    const seeds = new Rng(2024);
+    for (let k = 0; k < 12; k++) {
+      const seed = seeds.u32();
+      const t = await runModule(terrain, seed, { template, ...FAST });
+      const e = await runModule(scene, seed, { quality: 'low' }, { terrain: t });
+      checkPlacement(t, e, 'low', `${template} seed ${seed}`);
+    }
+  }, 60_000);
 });
 
 describe('environment module', () => {
+  it('keeps the placement rules at medium quality, and in a city with water', async () => {
+    const t = await runModule(terrain, 11, { template: 'forest', extent: 'small', quality: 'medium' });
+    checkPlacement(t, await runModule(scene, 11, { quality: 'medium', vegetation: 1.5 }, { terrain: t }), 'medium', 'forest medium');
+    const c = await runModule(terrain, 12, { template: 'city', ...FAST, water: 0.6 });
+    expect(c.meta['waterLevel']).not.toBeNull();
+    checkPlacement(c, await runModule(scene, 12, { quality: 'low' }, { terrain: c }), 'low', 'city with water');
+  }, 60_000);
+
+  it('names the texture layers it was given', async () => {
+    const [t] = await build('forest');
+    // A texture resource as the cache would give it (modules never import each other).
+    const rock: Resource = { kind: 'texture', format: 1, key: 'texture-key', meta: {}, data: {} };
+    const e = await runModule(scene, 7, { quality: 'low' }, { terrain: t, 'layer-rock': rock });
+    expect(e.meta['layers']).toEqual({ rock: rock.key });
+    const [, plain] = await build('forest');
+    expect(plain.meta['layers']).toEqual({});
+  }, 30_000);
+
   it('keeps every quality within its budget', async () => {
     for (const quality of ['medium', 'high'] as const) {
       const t = await runModule(terrain, 3, { template: 'forest', extent: 'small', quality: 'low' });

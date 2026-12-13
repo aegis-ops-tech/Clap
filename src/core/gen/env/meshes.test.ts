@@ -4,7 +4,7 @@ import { atmosphere, WEATHERS } from './atmosphere.ts';
 import { chooseBuilding, makeBuilding } from './grammar.ts';
 import { FURNITURE, furnish, makeFurniture, planMesh, planRooms, WALL_HEIGHT } from './interior.ts';
 import { expand, type LSystem } from './lsystem.ts';
-import { bounds, checkMesh, type Mesh } from './mesh.ts';
+import { baseRadius, bounds, checkMesh, type Mesh } from './mesh.ts';
 import { growPlant, SPECIES } from './plants.ts';
 import { makeRock } from './rocks.ts';
 
@@ -32,6 +32,7 @@ describe('environment meshes', () => {
         const p = growPlant(s, new Rng(seed));
         lods(`${s} seed ${seed}`, p.lods, p.height);
         expect(p.foot).toBeGreaterThan(0);
+        expect(baseRadius(p.lods), `${s} seed ${seed} base`).toBeLessThanOrEqual(p.foot + 2e-4);
       }
       const a = growPlant(s, new Rng(3));
       const b = growPlant(s, new Rng(3));
@@ -44,6 +45,8 @@ describe('environment meshes', () => {
     for (const seed of SEEDS) {
       const r = makeRock(new Rng(seed), 1);
       lods(`rock ${seed}`, r.lods, r.height);
+      // The ground is checked under the whole base: nothing of it can hang in the air.
+      expect(baseRadius(r.lods), `rock ${seed} base`).toBeLessThanOrEqual(r.foot);
     }
   });
 
@@ -57,6 +60,7 @@ describe('environment meshes', () => {
       seen.add(spec.style);
       const b = makeBuilding(rng, spec);
       lods(`building ${k} (${spec.style})`, b.lods, b.height);
+      expect(baseRadius(b.lods), `building ${k} base`).toBeLessThanOrEqual(b.foot + 2e-4);
       const [x0, , z0, x1, , z1] = bounds(b.lods[0]);
       expect(Math.max(-x0, x1), `building ${k} width`).toBeLessThanOrEqual(w / 2 + 0.6);
       expect(Math.max(-z0, z1), `building ${k} depth`).toBeLessThanOrEqual(d / 2 + 0.6);
