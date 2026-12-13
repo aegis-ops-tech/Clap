@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { chooseFallbacks, type Capabilities } from './capabilities.ts';
+import { chooseFallbacks, isSoftwareRenderer, type Capabilities } from './capabilities.ts';
 
 const full: Capabilities = {
   webgpu: true,
   webgl2: true,
+  softwareGpu: false,
   offscreenCanvasInWorker: true,
   video: { vp9: true, av1: true, avc: true, uhd: true },
   audio: { opus: true, aac: true },
@@ -17,6 +18,16 @@ const full: Capabilities = {
 const withCaps = (patch: Partial<Capabilities>): Capabilities => ({ ...full, ...patch });
 
 describe('chooseFallbacks', () => {
+  it('uses low quality when 3D is drawn by the processor', () => {
+    const f = chooseFallbacks(withCaps({ softwareGpu: true }));
+    expect(f.quality).toBe('low');
+    expect(f.notes.join(' ')).toContain('processeur');
+    expect(isSoftwareRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true);
+    expect(isSoftwareRenderer('llvmpipe (LLVM 15.0.7, 256 bits)')).toBe(true);
+    expect(isSoftwareRenderer('ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)')).toBe(false);
+    expect(isSoftwareRenderer('Apple GPU')).toBe(false);
+  });
+
   it('uses everything on a capable desktop', () => {
     const f = chooseFallbacks(full);
     expect(f.renderer).toBe('webgpu');

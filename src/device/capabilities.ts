@@ -6,6 +6,8 @@
 export interface Capabilities {
   webgpu: boolean;
   webgl2: boolean;
+  /** 3D drawn by the processor (no graphics card, or one the browser refuses). */
+  softwareGpu: boolean;
   offscreenCanvasInWorker: boolean;
   /** Video encoders accepted by VideoEncoder.isConfigSupported at 1080p. */
   video: { vp9: boolean; av1: boolean; avc: boolean; uhd: boolean };
@@ -47,6 +49,7 @@ export function chooseFallbacks(c: Capabilities): Fallbacks {
   const renderer: Renderer = c.webgpu ? 'webgpu' : c.webgl2 ? 'webgl2' : 'none';
   if (renderer === 'webgl2') notes.push('WebGPU absent : rendu avec WebGL 2.');
   if (renderer === 'none') notes.push('Aucun rendu 3D possible sur ce navigateur : les aperçus 3D seront indisponibles.');
+  if (renderer !== 'none' && c.softwareGpu) notes.push('Pas de carte graphique utilisable : 3D dessinée par le processeur, qualité basse.');
   if (!c.offscreenCanvasInWorker) notes.push('Rendu sur le fil principal, qualité abaissée.');
 
   const webmAudio = c.audio.opus ? 'opus' : null;
@@ -67,7 +70,7 @@ export function chooseFallbacks(c: Capabilities): Fallbacks {
   if (!c.opfs) notes.push('Système de fichiers privé (OPFS) absent : tout est rangé dans IndexedDB.');
 
   const weak = c.cores <= 2 || (c.memoryGiB !== null && c.memoryGiB < 3);
-  const quality = weak ? 'low' : c.phone ? 'medium' : 'high';
+  const quality = weak || c.softwareGpu ? 'low' : c.phone ? 'medium' : 'high';
   const anyEncoder = exports.length > 1;
   const resolutions: Resolution[] = ['720p', '1080p'];
   if (anyEncoder && c.video.uhd && !weak) resolutions.push('2160p');
@@ -107,14 +110,20 @@ async function hasWebGpu(): Promise<boolean> {
   }
 }
 
-function hasWebGl2(): boolean {
+/** Names browsers give to their processor-only 3D drivers. */
+export const isSoftwareRenderer = (name: string): boolean => /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(name);
+
+function webGl2(): { webgl2: boolean; softwareGpu: boolean } {
   try {
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return gl !== null;
+    const gl = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
+    if (!gl) return { webgl2: false, softwareGpu: false };
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { webgl2: true, softwareGpu: isSoftwareRenderer(name) };
   } catch {
-    return false;
+    return { webgl2: false, softwareGpu: false };
   }
 }
 
@@ -140,9 +149,11 @@ export async function detectCapabilities(): Promise<Capabilities> {
   } catch {
     opfs = false;
   }
+  const gl = webGl2();
   return {
     webgpu,
-    webgl2: hasWebGl2(),
+    webgl2: gl.webgl2,
+    softwareGpu: gl.softwareGpu,
     offscreenCanvasInWorker: typeof OffscreenCanvas !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype,
     video: { vp9, av1, avc, uhd: uhdVp9 || uhdAvc },
     audio: { opus, aac },
