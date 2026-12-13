@@ -9,6 +9,9 @@ entièrement sur l'appareil, hors ligne : téléphone, portable, bureau.
 - Aucun modèle d'IA et aucun service payant dans l'application.
 - Aucun média tiers dans le dépôt (image, texture, modèle 3D, son).
   Tout est calculé par notre code. Seuls mes fichiers s'importent.
+  Exception accordée le 2026-12-13 : médias libres de droits **CC0**
+  (matières, ciels, corps de base), importés par moi ou placés dans le
+  dépôt s'ils sont listés avec leur source dans docs/media-cc0.json.
 - Dépendances : licences MIT, Apache-2.0, BSD (dont 0BSD), ISC ou MPL-2.0 ;
   polices libres de droits (OFL, Apache-2.0, MIT…). Liste dans
   docs/LICENSES.md, contrôle dans pnpm check.

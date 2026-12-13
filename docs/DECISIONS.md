@@ -149,3 +149,13 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Occlusion ambiante | GTAO de Three.js, qualité haute seulement (ordinateur) | Deux passes : trop coûteux pour le téléphone. |
 | Netteté des textures | 256 px (basse), 512 (moyenne), 1024 (haute) | Les couches se répètent tous les 4 m : 512 px donnent un grain net de près. |
 | Personnages | SPEC § 5.5 et § 5.7 modifiés : rendu et mouvement naturels | Votre demande du 13 décembre ; réalisation aux blocs 5 et 7. |
+
+## 2026-12-13 — Bloc 3d (rendu final et médias CC0)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Médias CC0 | Autorisés par votre accord écrit du 13 décembre (CLAUDE.md) : importés par vous, ou dans le dépôt s'ils sont listés dans `docs/media-cc0.json` avec source, licence et empreinte | Votre réponse : « rendu final lent » et « médias libres CC0 » ; refus de l'IA d'images locale. |
+| Pas de téléchargement depuis Poly Haven par Claude | L'accès réseau de la session à Poly Haven a été refusé : vous téléchargez les fichiers, Clap les importe | Respecte votre refus ; l'import marche aussi hors ligne. |
+| Photo finale | `three-gpu-pathtracer` (MIT) en WebGPU, qui lit nos matériaux TSL | Lancer de rayons progressif déjà écrit et maintenu ; écrire le nôtre prendrait des semaines. |
+| Débruitage | Pas d'Open Image Denoise | C'est un réseau de neurones : interdit par « aucun modèle d'IA ». On compte sur le nombre de passes. |
+| Repli sans WebGPU | Accumulation d'images de l'aperçu décalées d'une fraction de pixel et d'un soleil légèrement déplacé | Disponible partout ; c'est aussi ce que les tests automatiques vérifient. |

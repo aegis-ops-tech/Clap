@@ -43,7 +43,7 @@ des génomes : c'est un petit fichier.
 |---|---|
 | Aucune requête vers un tiers | Règle de sécurité CSP `default-src 'self'` ; tout test e2e échoue dès que la page demande une adresse extérieure. |
 | Hors ligne | Service worker ; test e2e qui recharge l'application réseau coupé. |
-| Aucun média tiers, aucune IA | Le dépôt ne contient aucun fichier image, son ou modèle 3D (contrôle dans `pnpm check`), hors icônes générées par notre script et polices OFL listées. |
+| Aucun média tiers, aucune IA | Le dépôt ne contient aucun fichier image, son ou modèle 3D (contrôle dans `pnpm check`), hors icônes générées par notre script, polices OFL listées et médias **CC0** listés avec leur source et leur empreinte dans `docs/media-cc0.json` (exception accordée le 2026-12-13). Aucun réseau de neurones, même pour débruiter. |
 | Reproductible | Même graine et mêmes réglages donnent les mêmes données (§ 3.4). |
 | Calculs lourds hors de l'interface | Les générateurs s'exécutent dans des Web Workers. |
 | Licences contrôlées | `pnpm check` refuse toute dépendance hors liste ; une licence interdite ajoutée exprès fait échouer le contrôle. |
@@ -453,6 +453,44 @@ lumière, météo).
   meubles calculés), pas d'architecture détaillée.
 - Eau : surface animée et reflets simples, pas de simulation de fluide.
 - Pluie et neige : particules, sans accumulation.
+
+### 5.3b Rendu final et médias CC0 [bloc 3d]
+
+**Rôle.** Une image du décor bien plus proche d'une photo que l'aperçu, au
+prix du temps de calcul ; le bloc 4 s'en servira pour chaque image de la
+vidéo.
+- **Photo finale** : depuis la vue du décor, un bouton calcule l'image en
+  suivant le trajet de la lumière (lancer de rayons, WebGPU) : lumière
+  indirecte, ombres douces, reflets. L'image s'affine pendant le calcul ;
+  nombre de passes au choix (brouillon ou finale) ; progression, temps
+  écoulé ; arrêt possible ; enregistrement en PNG dans la bibliothèque et
+  téléchargement.
+- **Sans WebGPU** (ou s'il échoue) : repli par accumulation d'images de
+  l'aperçu en qualité haute, légèrement décalées (bords lissés, ombres
+  douces). Moins réaliste, mais disponible partout.
+- **Médias CC0 importés** : une matière (image de couleur, et si on les
+  a, relief et rugosité) ou un ciel HDR (`.hdr`) téléchargés par vous,
+  par exemple sur Poly Haven. La matière remplace une couche du décor ; le
+  ciel éclaire le décor et la photo finale. Source et licence gardées
+  avec la ressource.
+- Pas de débruitage par réseau de neurones (règle « aucune IA »).
+
+**Tests automatiques.**
+- Contrôle des médias : un fichier CC0 du dépôt doit être listé avec sa
+  source, sa licence et son empreinte, sinon `pnpm check` échoue.
+- Lecture d'un fichier `.hdr` construit par le test ; fichiers abîmés
+  refusés avec un message.
+- Repli : l'image accumulée est produite, enregistrée et téléchargeable
+  (le navigateur de test n'a pas WebGPU).
+- Même graine, même vue, même nombre de passes : même image (suite de
+  décalages tirée de la graine).
+
+**Limites.**
+- Le lancer de rayons demande WebGPU (Chrome sur Android et ordinateur,
+  Safari récent) ; il se vérifie sur vos appareils, pas dans les tests
+  automatiques.
+- L'herbe en brins et le vent ne figurent pas dans la photo finale de ce
+  bloc (l'herbe reste dans la texture du sol).
 
 ---
 
