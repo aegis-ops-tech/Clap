@@ -56,13 +56,13 @@ export const BIOME_COLORS: Record<Biome, string> = {
 };
 
 /** Settings each template starts with (the workshop applies them when the template changes). */
-export const TEMPLATE_DEFAULTS: Record<Template, { water: number; humidity: number; vegetation: number; buildings: number; extent: string }> = {
-  forest: { water: 0.25, humidity: 0.6, vegetation: 1, buildings: 0, extent: '512' },
-  desert: { water: 0, humidity: 0.3, vegetation: 0.6, buildings: 0, extent: '512' },
-  mountain: { water: 0.35, humidity: 0.5, vegetation: 0.8, buildings: 0, extent: '1024' },
-  island: { water: 0.5, humidity: 0.6, vegetation: 1, buildings: 0, extent: '512' },
-  city: { water: 0, humidity: 0.5, vegetation: 0.6, buildings: 1, extent: '512' },
-  interior: { water: 0, humidity: 0.5, vegetation: 0.3, buildings: 1, extent: '16' },
+export const TEMPLATE_DEFAULTS: Record<Template, { water: number; humidity: number; vegetation: number; buildings: number; extent: 'small' | 'medium' | 'large' }> = {
+  forest: { water: 0.25, humidity: 0.6, vegetation: 1, buildings: 0, extent: 'medium' },
+  desert: { water: 0, humidity: 0.3, vegetation: 0.6, buildings: 0, extent: 'medium' },
+  mountain: { water: 0.35, humidity: 0.5, vegetation: 0.8, buildings: 0, extent: 'large' },
+  island: { water: 0.5, humidity: 0.6, vegetation: 1, buildings: 0, extent: 'medium' },
+  city: { water: 0, humidity: 0.5, vegetation: 0.6, buildings: 1, extent: 'medium' },
+  interior: { water: 0, humidity: 0.5, vegetation: 0.3, buildings: 1, extent: 'medium' },
 };
 
 export interface TerrainSpec {
@@ -295,6 +295,7 @@ export function buildTerrain(rng: Rng, spec: TerrainSpec, hook: (fraction: numbe
   }
   const floor = waterLevel ?? min;
   const span = Math.max(1e-6, max - floor);
+  const shore = waterLevel === null ? null : nearWater(height, n, waterLevel, Math.ceil(12 / cell));
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i;
@@ -305,20 +306,45 @@ export function buildTerrain(rng: Rng, spec: TerrainSpec, hook: (fraction: numbe
       moisture[k] = m;
       const x = -size / 2 + i * cell;
       const z = -size / 2 + j * cell;
-      biome[k] = classify(template, h, (h - floor) / span, slopeAt(height, n, cell, i, j), m, waterLevel, base.snow, template === 'city' && !inBlock(blocks, x, z));
+      biome[k] = classify(template, h, (h - floor) / span, slopeAt(height, n, cell, i, j), m, waterLevel, shore?.[k] === 1, base.snow, template === 'city' && !inBlock(blocks, x, z));
     }
   }
   hook(1);
   return { spec, cell, height, moisture, biome, waterLevel, blocks, road };
 }
 
-function classify(t: Template, h: number, alt: number, slope: number, m: number, water: number | null, snow: number, road: boolean): number {
+/** 1 where a cell under water lies within `r` cells (a square window), else 0. */
+function nearWater(height: Float32Array, n: number, level: number, r: number): Uint8Array {
+  // Summed-area table of the cells under water.
+  const sat = new Int32Array((n + 1) * (n + 1));
+  for (let j = 0; j < n; j++) {
+    let row = 0;
+    for (let i = 0; i < n; i++) {
+      row += (height[j * n + i] as number) < level ? 1 : 0;
+      sat[(j + 1) * (n + 1) + i + 1] = (sat[j * (n + 1) + i + 1] as number) + row;
+    }
+  }
+  const out = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const j0 = Math.max(0, j - r);
+    const j1 = Math.min(n, j + r + 1);
+    for (let i = 0; i < n; i++) {
+      const i0 = Math.max(0, i - r);
+      const i1 = Math.min(n, i + r + 1);
+      const count = (sat[j1 * (n + 1) + i1] as number) - (sat[j0 * (n + 1) + i1] as number) - (sat[j1 * (n + 1) + i0] as number) + (sat[j0 * (n + 1) + i0] as number);
+      out[j * n + i] = count > 0 ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+function classify(t: Template, h: number, alt: number, slope: number, m: number, water: number | null, shore: boolean, snow: number, road: boolean): number {
   if (t === 'interior') return BIOME_ID.floor;
   if (water !== null && h < water) return BIOME_ID.water;
   if (road) return BIOME_ID.road;
   // City blocks are gardens and courtyards.
   if (t === 'city') return BIOME_ID.grass;
-  if (water !== null && h < water + 1.2 && slope < 0.35) return BIOME_ID.beach;
+  if (water !== null && shore && h < water + 1.2 && slope < 0.35) return BIOME_ID.beach;
   if (alt > snow && slope < 1.1) return BIOME_ID.snow;
   if (slope > 0.75 || alt > snow - 0.12) return BIOME_ID.rock;
   if (t === 'desert') return m > 0.55 ? BIOME_ID.grass : m > 0.3 ? BIOME_ID.dry : BIOME_ID.desert;

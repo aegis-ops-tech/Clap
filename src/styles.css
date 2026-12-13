@@ -572,3 +572,35 @@ input[type='file'] { max-width: 100%; min-height: var(--tap); }
   .texture-status .menu { width: 100%; }
   .texture-status .menu-items { position: static; margin-top: 6px; box-shadow: none; }
 }
+
+/* ---------- Décors (block 3) ---------- */
+.environment-screen { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.environment-stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.environment-views { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.view-world, .view-top { position: relative; min-width: 0; margin: 0; }
+.world-3d {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 58vh;
+  border-radius: var(--radius); overflow: hidden; background: linear-gradient(#8fb3d9, #dfe8ef);
+}
+.view-top canvas { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius); image-rendering: pixelated; }
+.biome-map { display: block; width: 100%; aspect-ratio: 1 / 1; }
+.live-controls { display: flex; flex-direction: column; gap: 10px; }
+.hour-field { margin: 0; }
+.hour-field .field-label, .environment-settings .field-label { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 0.92rem; }
+.hour-field output { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hour-field input[type='range'] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.weather-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.weather-picker .chip[aria-checked='true'] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.environment-settings select { min-height: var(--tap); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; padding: 0 8px; }
+.layers h3 { margin: 16px 0 6px; }
+.layer-toggles { border: 0; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; }
+.layer-toggles .check { display: flex; align-items: center; gap: 8px; min-height: var(--tap); }
+
+@media (min-width: 768px) {
+  .environment-views { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); align-items: start; }
+  .world-3d { max-height: none; }
+}
+@media (max-width: 767px) {
+  .weather-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
+  .weather-picker .chip { flex: none; }
+}

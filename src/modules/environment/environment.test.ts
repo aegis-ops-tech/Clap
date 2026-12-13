@@ -52,7 +52,7 @@ function lodMesh(e: Resource, l: LodMeta): Mesh {
     position: (e.data['position'] as Float32Array).slice(v0 * 3, (v0 + l.vertexCount) * 3),
     normal: (e.data['normal'] as Float32Array).slice(v0 * 3, (v0 + l.vertexCount) * 3),
     uv: (e.data['uv'] as Float32Array).slice(v0 * 2, (v0 + l.vertexCount) * 2),
-    color: (e.data['color'] as Uint8Array).slice(v0 * 4, (v0 + l.vertexCount) * 4),
+    color: (e.data['color'] as Uint8Array).slice(v0 * 3, (v0 + l.vertexCount) * 3),
     index: (e.data['index'] as Uint32Array).slice(l.indexStart, l.indexStart + l.indexCount),
     groups: l.groups,
   };

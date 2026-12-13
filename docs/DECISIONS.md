@@ -102,3 +102,23 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Fluidité de l'interface | Réductions d'image (cartes 2D, aperçu 3D plafonné à 1024 px) faites par bandes de lignes, une bande par tâche ou par image | Aucune tâche de plus de 50 ms, même en 2048 px (testé). |
 | Tests e2e | Animations réduites par défaut ; tâches longues mesurées sans 3D (la 3D logicielle du navigateur de test est lente), temps des appels WebGL mesuré à part | Mesure notre code, pas le moteur 3D logiciel. |
 | Captures de référence | Comparées avec 1 % de tolérance, sur les vues 2D (pixels exacts) ; les fichiers `e2e/*.spec.ts-snapshots/*.png` sont acceptés par le contrôle des médias | Ce sont des images de notre propre application, pas des médias tiers. |
+
+## 2026-12-13 — Bloc 3 (environnements)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Deux modules | `environment.terrain` (relief, érosion, eau, biomes → `heightfield`) puis `environment.scene` (objets, niveaux de détail, lumière, météo → `environment`), branchés dans le graphe | Changer la densité d'arbres ne recalcule pas l'érosion ; le cache sert le terrain. |
+| Relief | Somme fractale propre à chaque modèle (collines, dunes et mesas, crêtes multifractales, île à côte bruitée, ville presque plate, intérieur plat) ; érosion par gouttes (hauteurs ramenées à l'amplitude du relief) puis érosion thermique | Mesuré : vallées sans creux absurdes ; environ 300 ms en 257 × 257. |
+| Eau et biomes | Niveau d'eau par quantile des hauteurs ; biome selon altitude, pente et humidité ; plage seulement à moins de 12 m d'une cellule immergée | Évite les « plages » au fond de cuvettes sèches (vu sur les images). |
+| Végétation | L-systèmes à règles pondérées, tortue avec tropisme ; 7 espèces ; 3 niveaux de détail (le plus simple : tronc et un volume de feuillage) | SPEC § 5.3. |
+| Bâtiments | Grammaire de formes (étages, travées, murs, fenêtres, portes, toits à deux pans, en croupe ou plats) ; un catalogue de 10 à 32 modèles réutilisés par îlot, façade tournée vers la rue | Un modèle par bâtiment donnait 2 millions de sommets ; avec le catalogue, 150 000. |
+| Placement | Grille décalée au hasard, densité par biome ; base posée au plus bas du sol sous l'objet ; refusé si la pente enterrerait plus de 30 % de sa hauteur, ou dans l'eau (roseaux seulement en eau de moins de 50 cm) ; plafond de copies tiré uniformément | Règles « ni flottant, ni enterré, ni sous l'eau » testées objet par objet ; le plafond ne vide pas une moitié de la carte. |
+| Qualité | Grille 129 / 257 / 513 ; plafond 1500 / 4000 / 10 000 copies ; niveaux de détail à 25-70 / 40-120 / 60-200 m ; résolution d'affichage ×1 / ×1,5 / ×2 ; qualité proposée selon l'appareil | 30 images/s visées sur le téléphone en qualité moyenne. |
+| Sol | Quatre couches de textures du bloc 2 (sol, sable, roche, rue ou parquet), mélangées par sommet dans le worker ; l'herbe, la forêt et la neige prennent la couleur du biome avec le grain de la terre ; matériaux écrits en TSL (Three.js) | Une seule passe, 5 lectures de texture par point : tient sur un téléphone. |
+| Couches remplaçables | Chaque couche est un nœud de texture choisi selon le modèle, ou pris dans la bibliothèque (ordinateur, « Couches ») ; textures en 256 px | SPEC § 5.3 (« remplaçables », « réglage de chaque couche »). |
+| Objets | Une géométrie par modèle et par niveau ; copies dessinées en instances ; choix du niveau et tri hors champ faits par notre code quand la caméra bouge | Peu d'appels de dessin ; 5,8 ms par image mesurés processeur ralenti 4 fois. |
+| Heure et météo | Calculées en direct sur l'interface (soleil, lune, étoiles, nuages, brouillard) ; le décor affiché est calculé sans elles | Le curseur d'heure ne relance aucun calcul (testé). |
+| Ciel, eau, pluie, neige | Ciel en dégradé avec soleil, lune, étoiles et nuages de bruit ; eau = plan aux vagues de la texture « eau » animées ; pluie et neige en particules déplacées par la carte graphique ; brouillard aminci si la caméra est loin | SPEC § 5.3 (pas de simulation de fluide ni d'accumulation). |
+| Caméra | Tourne autour d'un point au sol : un doigt tourne, deux doigts pincent et déplacent, molette, clavier ; ne passe jamais sous le sol ni derrière une colline | Parcours au doigt ; accessible au clavier. |
+| Tests de fluidité | Le navigateur de test dessine la 3D sans carte graphique : on mesure notre travail par image (< 33 ms, processeur ÷4) et la construction du décor (< 50 ms) ; le vrai nombre d'images/s est affiché à l'écran | Les tâches longues de ce navigateur viennent du dessin logiciel, pas de notre code. |
+| Images de référence | Les six modèles, graine 7, qualité moyenne, comparés avec 1 % de tolérance, à la largeur 1366 | SPEC § 5.3. |

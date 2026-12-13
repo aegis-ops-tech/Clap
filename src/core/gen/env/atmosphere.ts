@@ -80,7 +80,7 @@ export function atmosphere(hour: number, weather: Weather): Atmosphere {
   const ambient = mix(mix([0.12, 0.14, 0.24], [0.55, 0.62, 0.75], day), [0.6, 0.6, 0.62], overcast * day);
   const ambientIntensity = 0.25 + 0.9 * day + moonLight;
 
-  const fogBase = weather === 'fog' ? 0.02 : weather === 'rain' ? 0.006 : weather === 'snow' ? 0.008 : weather === 'cloudy' ? 0.0025 : 0.0012;
+  const fogBase = weather === 'fog' ? 0.016 : weather === 'rain' ? 0.0045 : weather === 'snow' ? 0.005 : weather === 'cloudy' ? 0.0025 : 0.0012;
   const moon: [number, number, number] = [-s[0], -s[1], 0.45 / len];
   const ml = Math.hypot(...moon);
   return {

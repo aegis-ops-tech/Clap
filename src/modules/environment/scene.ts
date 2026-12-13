@@ -6,6 +6,7 @@
  */
 import type { ModuleDef, Resource, ResourceBody } from '../../core/engine/contract.ts';
 import { ModuleError, throwIfAborted } from '../../core/engine/contract.ts';
+import { groundShading } from '../../core/gen/env/ground.ts';
 import { atmosphere, WEATHERS, WEATHER_LABELS, type Weather } from '../../core/gen/env/atmosphere.ts';
 import { SLOTS, type Mesh } from '../../core/gen/env/mesh.ts';
 import { buildScene, LOD_DISTANCES, type Ground, type Instance, type Prototype } from '../../core/gen/env/scene.ts';
@@ -62,7 +63,7 @@ export function pack(prototypes: Prototype[], instances: Instance[]): { meta: Js
   const position = new Float32Array(vertices * 3);
   const normal = new Float32Array(vertices * 3);
   const uv = new Float32Array(vertices * 2);
-  const color = new Uint8Array(vertices * 4);
+  const color = new Uint8Array(vertices * 3);
   const index = new Uint32Array(indices);
   const inst = new Float32Array(order.length * INSTANCE_STRIDE);
   let v = 0;
@@ -75,7 +76,7 @@ export function pack(prototypes: Prototype[], instances: Instance[]): { meta: Js
       position.set(l.position, v * 3);
       normal.set(l.normal, v * 3);
       uv.set(l.uv, v * 2);
-      color.set(l.color, v * 4);
+      color.set(l.color, v * 3);
       index.set(l.index, i);
       const entry = {
         vertexStart: v,
@@ -130,6 +131,7 @@ export const scene: ModuleDef<typeof sceneSettings> = {
       ctx.progress(f * 0.9);
     });
     const packed = pack(prototypes, instances);
+    const ground = groundShading(g.height, g.biome, g.n, g.size);
     const counts: Record<string, number> = {};
     for (const c of instances) {
       const kind = (prototypes[c.proto] as Prototype).kind;
@@ -149,7 +151,7 @@ export const scene: ModuleDef<typeof sceneSettings> = {
         counts,
         prototypes: packed.meta,
       },
-      data: packed.data,
+      data: { ...packed.data, groundNormal: ground.normal, groundTint: ground.tint, groundWeights: ground.weights },
     };
   },
 };

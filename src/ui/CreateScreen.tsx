@@ -1,6 +1,7 @@
 /**
- * "Créer" section: the texture workshop (block 2) and the engine test
- * (block 1). Décors (block 3) and camera (block 4) will join as tabs.
+ * "Créer" section: the texture workshop (block 2), the environment
+ * workshop (block 3) and the engine test (block 1). The camera (block 4)
+ * will join as a tab.
  */
 import { useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,12 +15,14 @@ import { EngineStatusCard } from './EngineTest.tsx';
 import { NoiseCanvas } from './NoiseCanvas.tsx';
 import { SeedField } from './SeedField.tsx';
 import { SettingsForm } from './SettingsForm.tsx';
+import { EnvironmentScreen } from './environment/EnvironmentScreen.tsx';
 import { TextureScreen } from './texture/TextureScreen.tsx';
 
-type CreateTab = 'textures' | 'engine';
+type CreateTab = 'textures' | 'environments' | 'engine';
 
 const TABS: [CreateTab, string][] = [
   ['textures', 'Textures'],
+  ['environments', 'Décors'],
   ['engine', 'Essai du moteur'],
 ];
 
@@ -95,6 +98,8 @@ export function CreateScreen({ api, project, wide, inspector }: { api: ProjectsA
       <div role="tabpanel" id={`create-panel-${tab}`} aria-labelledby={`create-tab-${tab}`} className="create-panel">
         {tab === 'textures' ? (
           <TextureScreen api={api} project={project} wide={wide} inspector={inspector} />
+        ) : tab === 'environments' ? (
+          <EnvironmentScreen api={api} project={project} wide={wide} inspector={inspector} />
         ) : (
           <EnginePanel api={api} project={project} wide={wide} inspector={inspector} />
         )}

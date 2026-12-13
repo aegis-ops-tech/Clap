@@ -26,9 +26,11 @@ export interface ComputeState {
   error: string | null;
   /** The node (as JSON) this state was computed for. */
   forNode: string;
+  /** Every resource of the evaluated graph (the node and its dependencies), by node id. */
+  related: Readonly<Record<string, Resource>>;
 }
 
-export const IDLE: ComputeState = { status: 'idle', progress: 0, resource: null, hash: null, ms: null, fromCache: false, error: null, forNode: '' };
+export const IDLE: ComputeState = { status: 'idle', progress: 0, resource: null, hash: null, ms: null, fromCache: false, error: null, forNode: '', related: {} };
 
 export interface ComputeApi {
   state: ComputeState;
@@ -47,6 +49,8 @@ export interface ComputeOptions {
   delayMs?: number;
   /** Where results are kept; default: the project's persistent cache. */
   cache?: ResourceCache;
+  /** Nodes the node takes as inputs (computed first, through the cache). */
+  deps?: readonly GraphNode[];
 }
 
 export function useComputed(node: GraphNode | null, services: Services | null, options: ComputeOptions = {}): ComputeApi {
@@ -57,7 +61,10 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
   const controller = useRef<AbortController | null>(null);
   const [runCount, setRunCount] = useState(0);
   const force = useRef(false);
-  const nodeJson = node ? JSON.stringify([node.id, node.module, node.seed, node.settings]) : '';
+  const deps = options.deps ?? [];
+  const nodeJson = node ? JSON.stringify([node.id, node.module, node.seed, node.settings, node.inputs, deps.map((d) => [d.id, d.module, d.seed, d.settings, d.inputs])]) : '';
+  const depsRef = useRef(deps);
+  depsRef.current = deps;
   const nodeRef = useRef(node);
   nodeRef.current = node;
 
@@ -82,16 +89,18 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
       let ms: number | null = null;
       try {
         const { resources, computed } = await evaluateGraph(
-          { nodes: { [current.id]: current } },
+          { nodes: { ...Object.fromEntries(depsRef.current.map((d) => [d.id, d])), [current.id]: current } },
           findModule,
           async (def, n, inputs, signal) => {
             const r = await modulePool().run(def.id, n.seed, n.settings, inputs, {
               signal,
               onProgress: (progress) => setState((s) => (ac.signal.aborted ? s : { ...s, progress })),
             });
-            hash = r.contentHash;
-            ms = r.ms;
             knownHashes.set(r.resource, r.contentHash);
+            if (n.id === current.id) {
+              hash = r.contentHash;
+              ms = r.ms;
+            }
             return r.resource;
           },
           cache,
@@ -99,12 +108,12 @@ export function useComputed(node: GraphNode | null, services: Services | null, o
         );
         if (ac.signal.aborted) return stopped();
         const resource = resources.get(current.id) as Resource;
-        const fromCache = computed.length === 0;
+        const fromCache = !computed.includes(current.id);
         // The worker's fingerprint is kept with the resource; hashing again
         // here would read every byte (64 MB at 2048 px) on this thread.
         if (fromCache) hash = knownHashes.get(resource) ?? (await contentHash(resource));
         if (ac.signal.aborted) return stopped();
-        setState({ status: 'done', progress: 1, resource, hash, ms, fromCache, error: null, forNode: nodeJson });
+        setState({ status: 'done', progress: 1, resource, hash, ms, fromCache, error: null, forNode: nodeJson, related: Object.fromEntries(resources) });
       } catch (e) {
         if (e instanceof CancelledError || ac.signal.aborted) return stopped();
         setState((s) => ({ ...s, status: 'error', resource: null, hash: null, error: e instanceof Error ? e.message : String(e) }));

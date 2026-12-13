@@ -68,6 +68,7 @@ export interface Mesh {
   position: Float32Array;
   normal: Float32Array;
   uv: Float32Array;
+  /** RGB, 3 bytes per vertex. */
   color: Uint8Array;
   index: Uint32Array;
   groups: MeshGroup[];
@@ -285,7 +286,7 @@ export function icosphere(detail: number): { vertices: Vec3[]; faces: [number, n
 }
 
 export interface MeshProblem {
-  kind: 'nan' | 'index' | 'degenerate' | 'normal' | 'group';
+  kind: 'nan' | 'index' | 'degenerate' | 'normal' | 'group' | 'length';
   at: number;
 }
 
@@ -293,6 +294,8 @@ export interface MeshProblem {
 export function checkMesh(m: Mesh): MeshProblem[] {
   const problems: MeshProblem[] = [];
   const vcount = m.position.length / 3;
+  // One normal, one uv and one RGB colour per vertex.
+  if (!Number.isInteger(vcount) || m.normal.length !== vcount * 3 || m.uv.length !== vcount * 2 || m.color.length !== vcount * 3) problems.push({ kind: 'length', at: 0 });
   for (let i = 0; i < m.position.length; i++) if (!Number.isFinite(m.position[i])) problems.push({ kind: 'nan', at: i });
   for (let i = 0; i < m.uv.length; i++) if (!Number.isFinite(m.uv[i])) problems.push({ kind: 'nan', at: i });
   for (let v = 0; v < vcount; v++) {
