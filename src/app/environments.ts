@@ -33,8 +33,13 @@ export const LAYER_LABELS: Record<Layer, string> = {
   wood: 'Bois des meubles',
 };
 
-/** Side of the layer textures: small, they repeat every few metres. */
-export const LAYER_RESOLUTION = '256';
+/**
+ * Side of the layer textures for each quality: they repeat every few metres,
+ * so 512 px already gives a millimetre-sharp grain close to the camera.
+ */
+export const LAYER_RESOLUTION: Record<Quality, string> = { low: '256', medium: '512', high: '1024' };
+
+const resolutionOf = (p: Project): string => LAYER_RESOLUTION[terrainValues(p).quality];
 
 /** Texture each template gives a layer: module and preset. */
 function autoLayer(template: Template, layer: Layer): [string, string | null] {
@@ -60,7 +65,7 @@ export function autoLayerNode(p: Project, template: Template, layer: Layer): Gra
   const [module, preset] = autoLayer(template, layer);
   const def = TEXTURE_MODULES.find((m) => m.id === module);
   const values = preset && def ? (def.presets[preset]?.values ?? {}) : {};
-  return { id: LAYER_PREFIX + layer, module, seed: derive(terrainNode(p).seed, `env-${layer}`), settings: { ...values, resolution: LAYER_RESOLUTION } as Record<string, JsonValue>, inputs: {} };
+  return { id: LAYER_PREFIX + layer, module, seed: derive(terrainNode(p).seed, `env-${layer}`), settings: { ...values, resolution: resolutionOf(p) } as Record<string, JsonValue>, inputs: {} };
 }
 
 export function terrainNode(p: Project): GraphNode {
@@ -86,7 +91,7 @@ export function templateOf(p: Project): Template {
 /** A layer taken from the library, or else the template's choice (seeded by the environment's seed). */
 export function layerNode(p: Project, layer: Layer): GraphNode {
   const node = p.graph.nodes[LAYER_PREFIX + layer];
-  if (node?.label !== undefined && TEXTURE_MODULES.some((m) => m.id === node.module)) return node;
+  if (node?.label !== undefined && TEXTURE_MODULES.some((m) => m.id === node.module)) return { ...node, settings: { ...node.settings, resolution: resolutionOf(p) } };
   return autoLayerNode(p, templateOf(p), layer);
 }
 
@@ -161,7 +166,7 @@ export function withLayer(p: Project, layer: Layer, libraryId: string | null): P
     id: LAYER_PREFIX + layer,
     module: src.module,
     seed: src.seed,
-    settings: { ...src.settings, resolution: LAYER_RESOLUTION },
+    settings: { ...src.settings },
     inputs: {},
     label: src.label ?? libraryId,
   });

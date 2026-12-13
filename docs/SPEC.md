@@ -556,11 +556,27 @@ haute).
 - Moins de 2 s par personnage sur votre téléphone en qualité moyenne
   (mesuré et affiché).
 
+**Rendu naturel** (décision du 2026-12-13, remplace « stylisés, pas
+réalistes ») : le personnage doit paraître vivant.
+- Peau translucide (la lumière traverse les oreilles, le nez, les doigts),
+  relief fin (pores, rides, plis) et rugosité variable, couleurs non
+  uniformes (rougeurs, veines).
+- Yeux qui reflètent la lumière (cornée brillante, iris, pupille),
+  paupières qui clignent.
+- Proportions plausibles pour l'humanoïde (corps, visage) ; muscles et
+  graisse modifient la silhouette.
+- Pelage, cheveux : en brins calculés quand la qualité le permet (haute),
+  sinon texture avec relief.
+- Même chaîne d'éclairage que les décors (bloc 3c) : ombres, lumière du
+  ciel, occlusion.
+- Base possible pour l'humanoïde : maillage libre CC0 (MakeHuman) déformé
+  par le génome, si le résultat est meilleur que le maillage calculé
+  (décision prise et notée au bloc 5).
+
 **Limites.**
-- Personnages stylisés (y compris humanoïdes), pas réalistes.
-- Pas de vêtements, de cheveux ni de poils fins (le pelage est une
-  texture).
-- Visage simple (yeux, paupières, bouche qui s'ouvre).
+- Vêtements simples (calculés), pas de tissu simulé au bloc 5.
+- Qualité moyenne sur le téléphone : peau et yeux gardés, brins remplacés
+  par une texture.
 
 ---
 
@@ -608,7 +624,12 @@ l'utilisateur** (enregistrés dans le projet pour pouvoir rejouer).
 
 ### 5.7 Animation [bloc 7]
 
-**Rôle.** Animer tous les corps issus du génome.
+**Rôle.** Animer tous les corps issus du génome, avec un **mouvement
+naturel** (décision du 2026-12-13) : poids et inertie (le bassin monte et
+descend, le corps se penche dans les virages), mouvements secondaires
+(chair, cheveux, queue, oreilles qui suivent avec retard), aucun geste
+parfaitement répété (petites variations tirées de la graine), transitions
+douces entre les actions, équilibre conservé sur les pentes.
 - **Cinématique inverse** ; marches à 2, 4 ou 6 pattes calculées d'après
   les proportions ; course, saut, repos.
 - Appuis adaptés au relief, regard qui suit une cible, respiration,

@@ -4,6 +4,7 @@ import {
   envVariants,
   isCustomLayer,
   LAYERS,
+  LAYER_RESOLUTION,
   layerNode,
   previewSceneNode,
   SCENE_NODE,
@@ -84,13 +85,15 @@ describe('environment workshop state', () => {
     p = withLayer(saved.project, 'rock', saved.id);
     expect(isCustomLayer(p, 'rock')).toBe(true);
     expect(layerNode(p, 'rock').module).toBe('texture.metal');
-    expect(layerNode(p, 'rock').settings['resolution']).toBe('256');
+    expect(layerNode(p, 'rock').settings['resolution']).toBe(LAYER_RESOLUTION[terrainValues(p).quality]);
+    expect(layerNode(withQuality(p, 'high'), 'rock').settings['resolution']).toBe('1024');
     p = withTemplate(p, 'desert');
     expect(layerNode(p, 'rock').module).toBe('texture.metal');
     p = withLayer(p, 'rock', null);
     expect(isCustomLayer(p, 'rock')).toBe(false);
     expect(layerNode(p, 'rock').module).toBe('texture.stone');
-    for (const l of LAYERS) expect(layerNode(p, l).settings['resolution']).toBe('256');
+    for (const l of LAYERS) expect(layerNode(withQuality(p, 'low'), l).settings['resolution']).toBe('256');
+    for (const l of LAYERS) expect(layerNode(withQuality(p, 'medium'), l).settings['resolution']).toBe('512');
   });
 
   it('proposes eight variants: deterministic, same template and size, seed kept when locked', () => {

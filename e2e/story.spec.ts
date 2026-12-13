@@ -91,9 +91,32 @@ test('reopening the app gives back the exact text and cursor', async ({ page }) 
   // Cursor just after "Le héron".
   await page.getByText('Le héron').click();
   await page.keyboard.press('Home');
+  // The cursor is saved after a pause of the editor (250 ms), then of the
+  // autosave (500 ms). Wait until the page shows "Enregistré" and nothing
+  // has changed for 1.2 s since the last key and the last save state (a
+  // fixed wait failed when the machine was busy).
+  await projectsButton(page).evaluate((el) => {
+    const w = window as unknown as { clapChangedAt: number };
+    w.clapChangedAt = performance.now();
+    new MutationObserver(() => {
+      w.clapChangedAt = performance.now();
+    }).observe(el, { attributes: true, attributeFilter: ['aria-label'] });
+  });
   for (let i = 0; i < 'Le héron'.length; i++) await page.keyboard.press('ArrowRight');
-  await waitSaved(page);
-  await page.waitForTimeout(400);
+  const lastKey = await page.evaluate(() => performance.now());
+  await projectsButton(page).evaluate(
+    (el, t) =>
+      new Promise<void>((done) => {
+        const check = (): void => {
+          const w = window as unknown as { clapChangedAt: number };
+          const quiet = performance.now() - Math.max(t, w.clapChangedAt) > 1200;
+          if (quiet && (el.getAttribute('aria-label') ?? '').endsWith('Enregistré')) done();
+          else setTimeout(check, 50);
+        };
+        check();
+      }),
+    lastKey,
+  );
   await waitSaved(page);
   await page.reload();
   await page.getByRole('button', { name: 'Scénario', exact: true }).click();

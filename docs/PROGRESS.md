@@ -8,6 +8,7 @@
 | 1b | Écriture du scénario et du contexte | Fait (voir ci-dessous) |
 | 2 | Textures | Fait (voir ci-dessous) |
 | 3 | Environnements | Fait |
+| 3c | Rendu naturel | Fait |
 | 4 | Caméra et export | À faire |
 | 5 | Génome et maillage | À faire |
 | 6 | Évolution | À faire |
@@ -133,3 +134,27 @@ Reste à faire / limites :
 - 30 images/s en qualité moyenne à confirmer sur le téléphone (WebGPU ou WebGL 2).
 - L'aperçu est dessiné sur le fil principal ; le rendu final en worker viendra avec le bloc 4.
 - Mineur : un rocher peut toucher un arbre ; la barre de progression peut démarrer à mi-course quand le terrain est déjà en cache.
+
+## Bloc 3c — Rendu naturel (2026-12-13)
+
+Fait :
+- Ombres portées qui suivent la vue (nettes de près, présentes de loin), sans scintillement.
+- Sol sans répétition visible (hex-tiling) et falaises sans étirement (triplanaire) ; relief fin des textures ; sable aux rides orientées.
+- Lumière et reflets venus du ciel (eau, vitres) ; air teinté vers le soleil.
+- Herbe en brins placée par le GPU, densité calculée dans le worker ; arbres et feuilles qui bougent au vent ; feuillage découpé en feuilles.
+- Occlusion ambiante en qualité haute ; textures en 256, 512 ou 1024 px selon la qualité.
+- Cahier des charges : personnages au rendu et au mouvement naturels (blocs 5 et 7).
+- Recherche des sources libres : docs/RECHERCHE-RENDU.md ; décision : tout reste calculé.
+- Corrigé au passage : curseur du scénario perdu quand l'éditeur reçoit le focus au clavier (bloc 1b).
+
+Vérification :
+- `pnpm check` : types, lint, 351 tests unitaires (42 fichiers), licences (74 paquets), médias — tout passe.
+- `pnpm e2e` : 172 réussis, 17 ignorés, 0 échec. Mesure, processeur ralenti 4× : 14,3 ms de travail par image (limite 33), décor installé en 30 ms. Test du curseur passé 75 fois sur 75.
+- Images de référence des six modèles refaites avec le nouveau rendu.
+- Reviewer : vent et brouillard non recalculés au changement de décor, fuite mémoire de l'occlusion, relief fin répété — corrigés.
+- /code-review : coût en qualité moyenne (ombres du sol et herbe réduites), herbe calculée sur l'interface (déplacée dans le worker), erreur GPU de l'occlusion, trous des feuilles qui glissaient au vent, portée minimale des ombres, test du curseur — corrigés.
+- Captures 390 / 1366 / 1920 px faites.
+
+Reste à faire / limites :
+- 30 images/s en qualité moyenne à confirmer sur le téléphone : c'est le bloc le plus lourd pour la carte graphique.
+- Les tests d'images de référence tolèrent de petits écarts de couleur : une ombre légère peut passer inaperçue.

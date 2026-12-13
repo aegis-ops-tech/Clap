@@ -128,3 +128,24 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Projets du bloc 3b | Un décor créé avant ce changement (version du 13 décembre, quelques heures) peut montrer d'autres objets et textures à la réouverture : sans conversion, car le bloc venait d'être publié | Garder l'ancienne graine aurait conservé le défaut (décor différent d'un projet à l'autre). |
 | Décors enregistrés | « Mes décors » : modèle, graine, réglages et textures de la bibliothèque gardés dans le projet ; nom toujours unique ; préréglages du terrain et du décor proposés | SPEC § 2.3. |
 | Budget par image en CI | La mesure du travail par image (processeur ralenti 4×) tourne avec `pnpm e2e` sur la machine de développement, pas sur la CI | La CI dessine la 3D en logiciel sur deux cœurs partagés : ralentie 4×, elle n'affiche plus d'image à temps et le test s'arrête au bout du délai, sans rien mesurer. |
+
+## 2026-12-13 — Bloc 3c (rendu naturel)
+
+| Sujet | Choix | Raison |
+|---|---|---|
+| Médias gratuits (CC0) | Aucun dans le dépôt ; tout reste calculé | Vous m'avez laissé choisir : avec l'éclairage du 3c, le rendu calculé devient naturel, sans peser des dizaines de Mo hors ligne. Vos propres fichiers restent importables. La question revient au bloc 5 pour le maillage humain (MakeHuman, CC0). |
+| Répétition des textures | Hex-tiling (Mikkelsen, JCGT 2022), écrit d'après l'article ; sable sans rotation (les rides suivent le vent), pavés sans rotation | Supprime le motif répété sans couture visible ; trois lectures par couche. |
+| Falaises | Projection triplanaire pour la couche roche | Pas d'étirement sur les pentes raides. |
+| Ombres | Une carte d'ombre qui suit le point regardé ; sa zone s'élargit avec la distance de la caméra (20 m à 150 m en moyenne, 260 m en haute), par paliers de 10 % ; elle se déplace d'un texel entier | Nettes de près, présentes de loin ; pas de scintillement. Une seule carte (pas de cascades) pour tenir 30 images/s sur le téléphone. |
+| Lumière du ciel | Le ciel seul est converti en carte d'environnement filtrée (PMREM), refaite au plus toutes les 350 ms quand l'heure ou la météo change ; pas à l'intérieur | Reflets de l'eau et des vitres, lumière douce et colorée ; coût limité pendant le glissement du curseur « Heure ». |
+| Herbe | Brins placés par le GPU sur une grille qui suit la vue (16 000 en moyenne, 90 000 en haute), densité calculée avec la scène dans son worker (sol vert, hors eau, roche, sable, pavés, neige, terre sèche) ; masquée de loin | Aucun calcul sur l'interface, même quand la caméra bouge ; même graine, même herbe. |
+| Vent | Arbres et plantes plient selon leur hauteur au carré, feuilles qui frémissent ; plus fort sous la pluie, nul à l'intérieur, figé si l'appareil demande moins d'animations | Mouvement naturel, calculé par le GPU. |
+| Feuillage | Les volumes de feuilles sont découpés par un bruit (bords et trous) | Silhouettes feuillues sans changer les maillages du bloc 3a. |
+| Courbe de tons | Neutral gardée | AgX essayée : couleurs délavées. |
+| Ombres du sol | Le relief (dunes, crêtes) ne projette d'ombre qu'en qualité haute ; en moyenne, seuls les objets en projettent | Le sol est un grand maillage à redessiner pour l'ombre : trop coûteux sur le téléphone. |
+| Relief fin sans répétition | En haute, les cartes de normales sont lues comme la couleur (hex-tiling, triplanaire) ; en moyenne, une seule lecture | Deux fois plus de lectures de texture : réservé à l'ordinateur. |
+| Erreur du GPU avec l'occlusion | Une erreur signalée par WebGPU coupe l'occlusion, le dessin continue sans elle | Les erreurs du GPU arrivent après coup, pas comme exceptions. |
+| Curseur du scénario | Quand l'éditeur reçoit le focus sans toucher l'écran (clavier), le curseur gardé est réécrit dans la page | Le navigateur mettait son curseur au début : le texte tapé partait au mauvais endroit (défaut du bloc 1b, cause des échecs intermittents du test e2e). |
+| Occlusion ambiante | GTAO de Three.js, qualité haute seulement (ordinateur) | Deux passes : trop coûteux pour le téléphone. |
+| Netteté des textures | 256 px (basse), 512 (moyenne), 1024 (haute) | Les couches se répètent tous les 4 m : 512 px donnent un grain net de près. |
+| Personnages | SPEC § 5.5 et § 5.7 modifiés : rendu et mouvement naturels | Votre demande du 13 décembre ; réalisation aux blocs 5 et 7. |

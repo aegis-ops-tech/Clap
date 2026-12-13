@@ -424,9 +424,10 @@ export const sameLineBreaks = (text: string, lineBreak: string): string => text.
 export function createState(o: EditorOptions): EditorState {
   const len = o.text.length;
   const clamp = (n: number): number => Math.min(len, Math.max(0, n));
+  const selection = EditorSelection.single(clamp(o.selection.anchor), clamp(o.selection.head));
   return EditorState.create({
     doc: o.text,
-    selection: EditorSelection.single(clamp(o.selection.anchor), clamp(o.selection.head)),
+    selection,
     extensions: [
       ((n) => (n ? EditorView.cspNonce.of(n) : []))(styleNonce()),
       separatorCompartment.of(separatorFor(o.text)),
@@ -442,7 +443,58 @@ export function createState(o: EditorOptions): EditorState {
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': 'Texte du scénario', autocapitalize: 'sentences', spellcheck: 'true' }),
       EditorView.updateListener.of(o.onUpdate),
+      keepCursorOnFocus(selection),
       theme,
     ],
   });
+}
+
+/**
+ * The cursor stays where it was (or where the project was saved) when the
+ * editor gets the focus without a tap or a click (keyboard, program): the
+ * browser would otherwise put the caret at the start of the text.
+ */
+function keepCursorOnFocus(initial: EditorSelection): Extension {
+  let kept: EditorSelection | null = initial;
+  let pointer = false;
+  // After a focus without pointer: until when the browser's own caret (put at
+  // the start of the text) is replaced by the kept cursor.
+  let armedUntil = 0;
+  return [
+    EditorView.updateListener.of((u) => {
+      if (!u.view.hasFocus) kept = u.state.selection;
+    }),
+    // The browser's caret arrives as a selection change read from the page:
+    // replaced in the same transaction, so no key can slip in before it.
+    EditorState.transactionFilter.of((tr) => {
+      if (armedUntil === 0 || !kept || tr.docChanged || !tr.selection) return tr;
+      if (performance.now() > armedUntil) {
+        armedUntil = 0;
+        return tr;
+      }
+      if (tr.selection.main.head !== 0 || kept.main.head === 0 || kept.main.head > tr.startState.doc.length) return tr;
+      armedUntil = 0;
+      return [tr, { selection: kept, sequential: true }];
+    }),
+    EditorView.domEventHandlers({
+      pointerdown() {
+        pointer = true;
+        return false;
+      },
+      focus(_e, view) {
+        const fromPointer = pointer;
+        pointer = false;
+        if (fromPointer || !kept) return false;
+        armedUntil = performance.now() + 400;
+        // Write the kept cursor into the page now: the browser has put its own
+        // caret at the start, and typed text goes where the page's caret is.
+        if (kept.main.head <= view.state.doc.length) view.dispatch({ selection: kept, scrollIntoView: true });
+        return false;
+      },
+      blur(_e, view) {
+        kept = view.state.selection;
+        return false;
+      },
+    }),
+  ];
 }

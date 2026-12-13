@@ -6,6 +6,7 @@
  */
 import type { ModuleDef, Resource, ResourceBody } from '../../core/engine/contract.ts';
 import { ModuleError, throwIfAborted } from '../../core/engine/contract.ts';
+import { grassDensity } from '../../core/gen/env/grass.ts';
 import { groundShading, TEXTURE_LAYERS } from '../../core/gen/env/ground.ts';
 import { atmosphere, WEATHERS, WEATHER_LABELS, type Weather } from '../../core/gen/env/atmosphere.ts';
 import { SLOTS, type Mesh } from '../../core/gen/env/mesh.ts';
@@ -112,7 +113,7 @@ export function pack(prototypes: Prototype[], instances: Instance[]): { meta: Js
 
 export const scene: ModuleDef<typeof sceneSettings> = {
   id: 'environment.scene',
-  version: 1,
+  version: 2,
   label: 'Décor',
   settings: sceneSettings,
   presets: {
@@ -137,6 +138,7 @@ export const scene: ModuleDef<typeof sceneSettings> = {
     });
     const packed = pack(prototypes, instances);
     const ground = groundShading(g.height, g.biome, g.n, g.size);
+    const grass = grassDensity(g.height, ground.tint, ground.weights, g.n, g.waterLevel, g.template === 'interior');
     const counts: Record<string, number> = {};
     for (const c of instances) {
       const kind = (prototypes[c.proto] as Prototype).kind;
@@ -159,8 +161,9 @@ export const scene: ModuleDef<typeof sceneSettings> = {
           return r ? [[l, r.key]] : [];
         })),
         prototypes: packed.meta,
+        grass: grass.some((v) => v > 0),
       },
-      data: { ...packed.data, groundNormal: ground.normal, groundTint: ground.tint, groundWeights: ground.weights },
+      data: { ...packed.data, groundNormal: ground.normal, groundTint: ground.tint, groundWeights: ground.weights, groundGrass: grass },
     };
   },
 };

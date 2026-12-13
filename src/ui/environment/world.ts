@@ -5,41 +5,70 @@
  * animated water, rain and snow as particles. WebGPURenderer uses WebGPU
  * when present and falls back to WebGL 2 by itself; `create` returns null
  * when neither works. Light and weather change live (uniforms only).
+ *
+ * Natural rendering (block 3c, see render.ts for what each quality draws):
+ * shadows that follow the view, ground textures without visible repetition
+ * (hex-tiling after Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022,
+ * written here from the article) and without stretching on cliffs
+ * (triplanar), fine relief from the layers' normal maps, light and
+ * reflections from the sky itself, air tinted towards the sun, grass blades
+ * and trees moving in the wind, ambient occlusion in high quality.
  */
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import {
+  abs,
   attribute,
+  builtinAOContext,
   cameraPosition,
+  clamp,
+  cos,
+  densityFogFactor,
   dot,
   float,
+  floor,
+  fog,
   fract,
   hash,
+  ivec2,
   max,
+  min,
   mix,
+  mrt,
   mx_fractal_noise_float,
   normalize,
   normalMap,
+  normalView,
+  pass,
+  positionGeometry,
   positionLocal,
   positionWorld,
   pow,
+  screenUV,
+  sin,
   smoothstep,
+  sqrt,
   step,
   texture,
+  transformNormalToView,
   uniform,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
 import {
+  NeutralToneMapping,
   BackSide,
   BufferAttribute,
+  ClampToEdgeWrapping,
   BufferGeometry,
   Color,
   DataTexture,
   DirectionalLight,
   DoubleSide,
   DynamicDrawUsage,
-  FogExp2,
+  FloatType,
   Frustum,
   Group,
   HemisphereLight,
@@ -50,12 +79,16 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
-  NeutralToneMapping,
+  NearestFilter,
   NoColorSpace,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
+  RenderPipeline,
   RepeatWrapping,
   RGBAFormat,
+  RedFormat,
   Scene,
   SphereGeometry,
   SRGBColorSpace,
@@ -64,6 +97,8 @@ import {
   Vector3,
   WebGPURenderer,
   type Material,
+  type Node,
+  type RenderTarget,
 } from 'three/webgpu';
 import type { Resource } from '../../core/engine/contract.ts';
 import type { Atmosphere } from '../../core/gen/env/atmosphere.ts';
@@ -73,6 +108,7 @@ import type { Layer } from '../../app/environments.ts';
 import { INSTANCE_STRIDE } from '../../modules/environment/scene.ts';
 import { assignLods, type LodTargets, type Plane, type ProtoView } from './lod.ts';
 import { cameraPose, keyMove, slide, startOrbit, turn, zoom, type Orbit, type OrbitLimits } from './orbit.ts';
+import { RENDER, shadowCentre, shadowRangeFor, type RenderFeatures } from './render.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 
@@ -172,6 +208,91 @@ const lit = (c: readonly [number, number, number]): Color => new Color(c[0], c[1
 const white = (): DataTexture => dataTexture(new Uint8Array([255, 255, 255, 255]), 1, true);
 const flatNormal = (): DataTexture => dataTexture(new Uint8Array([128, 128, 255, 255]), 1, false);
 
+type Vec2Node = Node<'vec2'>;
+type Vec3Node = Node<'vec3'>;
+
+/** Hexagons per texture repeat: large enough to keep the grain, small enough to break the pattern. */
+const HEX_SCALE = 1.4;
+
+/**
+ * Hex-tiling: the plane is cut into a triangle grid; each corner draws the
+ * texture with its own random offset (and turn), and the three draws are
+ * blended by the position in the triangle, sharpened and weighted towards
+ * the brighter draw so the grain keeps its contrast. No period remains.
+ */
+function hexTiled(tex: TexNode, at: Vec2Node, rotate: boolean, normals?: TexNode): { color: Vec3Node; normal: Vec2Node | null } {
+  const g = at.mul(HEX_SCALE);
+  const skew = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054));
+  const base = floor(skew);
+  const f = fract(skew);
+  const z = float(1).sub(f.x).sub(f.y);
+  const s = step(float(0), z.negate());
+  const s2 = s.mul(2).sub(1);
+  const weights = [z.negate().mul(s2), s.sub(f.y.mul(s2)), s.sub(f.x.mul(s2))];
+  const corners = [base.add(vec2(s, s)), base.add(vec2(s, float(1).sub(s))), base.add(vec2(float(1).sub(s), s))];
+  let color: Vec3Node = vec3(0, 0, 0);
+  let normal: Vec2Node = vec2(0, 0);
+  let sum: Node<'float'> = float(1e-5);
+  corners.forEach((v, i) => {
+    const seed = v.x.add(v.y.mul(997)).add(1_000_000).toUint();
+    const offset = vec2(hash(seed), hash(seed.add(1)));
+    const a = rotate ? hash(seed.add(2)).mul(Math.PI * 2) : float(0);
+    const c = cos(a);
+    const sn = sin(a);
+    const p = (rotate ? vec2(at.x.mul(c).sub(at.y.mul(sn)), at.x.mul(sn).add(at.y.mul(c))) : at).add(offset);
+    const col = tex.sample(p).rgb;
+    const k = pow(weights[i] as Node<'float'>, 4).mul(dot(col, LUMA).add(0.35));
+    color = color.add(col.mul(k));
+    if (normals) {
+      // The texture was turned by a: its relief turns back the other way.
+      const t = normals.sample(p).xy.mul(2).sub(1);
+      const back = rotate ? vec2(t.x.mul(c).add(t.y.mul(sn)), t.y.mul(c).sub(t.x.mul(sn))) : t;
+      normal = normal.add(back.mul(k));
+    }
+    sum = sum.add(k);
+  });
+  return { color: color.div(sum), normal: normals ? normal.div(sum) : null };
+}
+
+/** Triplanar: the texture projected along the three axes, blended by the slope, so cliffs are not stretched. */
+function triplanar(tex: TexNode, p: Vec3Node, n: Vec3Node, normals?: TexNode): { color: Vec3Node; normal: Vec3Node | null } {
+  const b = pow(abs(n), vec3(4, 4, 4));
+  const bn = b.div(max(b.x.add(b.y).add(b.z), 1e-5));
+  const color = tex.sample(p.zy).rgb.mul(bn.x).add(tex.sample(p.xz).rgb.mul(bn.y)).add(tex.sample(p.xy).rgb.mul(bn.z));
+  if (!normals) return { color, normal: null };
+  // Each projection's relief, laid back on its own plane.
+  const t = (q: Vec2Node): Vec2Node => normals.sample(q).xy.mul(2).sub(1);
+  const nx = t(p.zy);
+  const ny = t(p.xz);
+  const nz = t(p.xy);
+  const normal = vec3(0, nx.y, nx.x).mul(bn.x).add(vec3(ny.x, 0, ny.y).mul(bn.y)).add(vec3(nz.x, nz.y, 0).mul(bn.z));
+  return { color, normal };
+}
+
+/** Float texture read texel by texel (no filtering needed, works on every GPU). */
+function floatTexture(data: Float32Array<ArrayBuffer>, n: number): DataTexture {
+  const t = new DataTexture(data, n, n, RedFormat, FloatType);
+  t.minFilter = NearestFilter;
+  t.magFilter = NearestFilter;
+  t.wrapS = ClampToEdgeWrapping;
+  t.wrapT = ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+function tintTexture(data: Uint8Array, n: number, format: typeof RGBAFormat | typeof RedFormat = RGBAFormat): DataTexture {
+  const t = new DataTexture(new Uint8Array(data), n, n, format, UnsignedByteType);
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
+  t.wrapS = ClampToEdgeWrapping;
+  t.wrapT = ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class WorldViewer {
   readonly backend: Backend;
   /** Called about once a second with the frame rate and draw counts. */
@@ -181,7 +302,6 @@ export class WorldViewer {
   private readonly camera = new PerspectiveCamera(55, 1, 0.3, 4000);
   private readonly sun = new DirectionalLight(0xffffff, 2);
   private readonly hemi = new HemisphereLight(0xbcd0ff, 0x4a4030, 0.8);
-  private readonly fog = new FogExp2(0xcfd8e0, 0.001);
   private readonly objects = new Map<ObjectKind, Group>();
   private batches: Batch[] = [];
   private ground: Mesh | null = null;
@@ -189,12 +309,14 @@ export class WorldViewer {
   private readonly sky: Mesh;
   private readonly weather: Mesh;
   private readonly slotMaterials: Material[];
-  private readonly groundMaterial: MeshStandardNodeMaterial;
-  private readonly waterMaterial: MeshStandardNodeMaterial;
-  // Textures of the layers and their mean luminance.
+  private groundMaterial: MeshStandardNodeMaterial;
+  private waterMaterial: MeshStandardNodeMaterial;
+  private features: RenderFeatures;
+  // Textures of the layers (albedo; normals) and their mean luminance.
   private readonly layerTex = new Map<Layer, TexNode>();
+  private readonly layerNormal = new Map<Layer, TexNode>();
   private readonly layerMean = new Map<Layer, FloatU>();
-  private readonly ownTextures = new Map<Layer, DataTexture>();
+  private readonly ownTextures = new Map<string, DataTexture>();
   // Sky and weather uniforms.
   private readonly u = {
     top: uniform(new Color()),
@@ -210,7 +332,33 @@ export class WorldViewer {
     waterShift: uniform(new Vector2()),
     fall: uniform(9),
     flake: uniform(0),
+    wind: uniform(0.6),
+    fogColor: uniform(new Color()),
+    fogDensity: uniform(0.001),
+    // Grass: centre of the patch (snapped to its grid), field and tint of the ground.
+    grassCentre: uniform(new Vector2()),
+    grassSpacing: uniform(0.3),
+    grassRadius: uniform(20),
+    terrainHalf: uniform(256),
+    terrainCell: uniform(1),
+    terrainN: uniform(257),
   };
+  private readonly heightNode = texture<'vec4'>(floatTexture(new Float32Array(1), 1));
+  private readonly densityNode = texture<'vec4'>(tintTexture(new Uint8Array(1), 1, RedFormat));
+  private readonly tintNode = texture<'vec4'>(tintTexture(new Uint8Array(4), 1));
+  private grass: Mesh | null = null;
+  /** Grass of the current world, computed with the scene in its worker. */
+  private grassInput: { height: Float32Array; density: Uint8Array; tint: Uint8Array; n: number } | null = null;
+  // Light from the sky: the sky alone, turned into a prefiltered environment map.
+  private readonly envScene = new Scene();
+  private pmrem: PMREMGenerator | null = null;
+  private envTarget: RenderTarget | null = null;
+  private envDirty = true;
+  private envAt = -1e9;
+  private pipeline: RenderPipeline | null = null;
+  /** The passes behind the pipeline: freed with it (the pipeline frees only its own quad). */
+  private pipelineParts: { dispose(): void }[] = [];
+  private target: [number, number, number] = [0, 0, 0];
   private terrain: { height: Float32Array; n: number; size: number; interior: boolean } | null = null;
   private lodDistances: [number, number] = [40, 120];
   private orbit: Orbit = startOrbit(false, 512);
@@ -234,8 +382,8 @@ export class WorldViewer {
     this.renderer = renderer;
     this.backend = backend;
     this.quality = quality;
+    this.features = RENDER[quality];
     this.motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this.scene.fog = this.fog;
     this.scene.add(this.sun, this.sun.target, this.hemi);
     for (const k of OBJECT_KINDS) {
       const g = new Group();
@@ -244,14 +392,27 @@ export class WorldViewer {
     }
     for (const layer of ['ground', 'sand', 'rock', 'paved', 'water', 'bark', 'wood'] as Layer[]) {
       this.layerTex.set(layer, texNode(layer === 'water' ? flatNormal() : white()));
+      this.layerNormal.set(layer, texNode(flatNormal()));
       this.layerMean.set(layer, floatUniform(1));
     }
     this.slotMaterials = SLOTS.map((slot) => this.slotMaterial(slot));
-    this.groundMaterial = this.makeGroundMaterial();
-    this.waterMaterial = this.makeWaterMaterial();
+    this.groundMaterial = this.makeGroundMaterial(this.features);
+    this.waterMaterial = this.makeWaterMaterial(this.features);
     this.sky = this.makeSky();
     this.weather = this.makeWeather(PARTICLES[quality]);
     this.scene.add(this.sky, this.weather);
+    this.envScene.add(new Mesh(this.sky.geometry, this.sky.material));
+    // Air between the camera and what it sees takes the fog's colour, warmer towards the sun.
+    this.scene.fog = null;
+    const view = normalize(positionWorld.sub(cameraPosition));
+    const towardSun = pow(max(dot(view, this.u.sunDir), 0), 8).mul(smoothstep(-0.1, 0.12, this.u.sunDir.y)) as unknown as Node<'float'>;
+    this.scene.fogNode = fog(
+      // The typings take a float here; the node is a colour.
+      mix(this.u.fogColor, this.u.sunColor, towardSun.mul(0.3)) as unknown as Node,
+      densityFogFactor(this.u.fogDensity),
+    );
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.bias = -0.0004;
   }
 
   /** Null when neither WebGPU nor WebGL 2 can draw on this device. */
@@ -260,8 +421,22 @@ export class WorldViewer {
       const renderer = new WebGPURenderer({ canvas, antialias: quality !== 'low', alpha: false });
       await renderer.init();
       const backend: Backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+      // Neutral: keeps the colours of the textures (AgX, tried, washed them out).
       renderer.toneMapping = NeutralToneMapping;
+      renderer.toneMappingExposure = 1;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = PCFShadowMap;
       const viewer = new WorldViewer(renderer, backend, quality);
+      // WebGPU reports shader and pass errors later, not as exceptions: with
+      // occlusion on, such an error turns it off and drawing goes on without it.
+      const device = (renderer.backend as { device?: EventTarget }).device;
+      device?.addEventListener('uncapturederror', (e) => {
+        if (!viewer.pipeline) return;
+        console.warn('GPU error with ambient occlusion, drawing without it:', (e as Event & { error?: { message?: string } }).error?.message);
+        viewer.aoFailed = true;
+        viewer.disposePipeline();
+        viewer.dirty = true;
+      });
       viewer.setQuality(quality);
       viewer.bind(canvas);
       return viewer;
@@ -284,6 +459,17 @@ export class WorldViewer {
       m.colorNode = vec3(mix(float(1), grain, 0.85));
     }
     if (slot === 'leaf' || slot === 'plant') m.side = DoubleSide;
+    if (slot === 'leaf') {
+      // Foliage: the solid clusters are cut by noise into leafy edges and
+      // gaps, with light and dark leaves.
+      // From the model's own vertices: the gaps stay on the leaves when the wind moves them.
+      const p = positionGeometry.mul(2.6);
+      const n = mx_fractal_noise_float(p, 2, 2, 0.5, 1);
+      m.opacityNode = n.mul(0.5).add(0.62);
+      m.alphaTest = 0.5;
+      m.colorNode = vec3(n.mul(0.35).add(1));
+    }
+    if (slot === 'bark' || slot === 'leaf' || slot === 'plant') m.positionNode = this.windNode(slot !== 'bark');
     if (slot === 'window') {
       m.roughness = 0.12;
       m.metalness = 0.4;
@@ -295,26 +481,67 @@ export class WorldViewer {
     return m;
   }
 
-  private makeGroundMaterial(): MeshStandardNodeMaterial {
+  /**
+   * Trees and plants bend in the wind: the whole plant sways, more at the
+   * top (height squared), each at its own phase; leaves also flutter.
+   * Instancing is applied first, so `positionLocal` is already in the scene.
+   */
+  private windNode(flutter: boolean): Vec3Node {
+    const y = max(positionGeometry.y, 0);
+    const t = this.u.time;
+    const phase = positionLocal.x.mul(0.07).add(positionLocal.z.mul(0.05));
+    const gust = sin(t.mul(0.31).add(phase.mul(0.5))).mul(0.35).add(1);
+    const sway = vec3(sin(t.mul(1.1).add(phase)), 0, cos(t.mul(0.83).add(phase.mul(1.3)))).mul(this.u.wind.mul(gust).mul(y.mul(y).mul(0.0022)));
+    if (!flutter) return positionLocal.add(sway);
+    const p = positionLocal;
+    const leaf = vec3(sin(t.mul(5.3).add(p.x.mul(2.1)).add(p.y.mul(1.7))), sin(t.mul(4.1).add(p.z.mul(2.3))).mul(0.5), cos(t.mul(4.7).add(p.z.mul(1.9)))).mul(this.u.wind.mul(min(y, 6).mul(0.004)));
+    return positionLocal.add(sway).add(leaf);
+  }
+
+  private makeGroundMaterial(f: RenderFeatures): MeshStandardNodeMaterial {
     const m = new MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
     const at = positionWorld.xz.div(this.u.tile);
-    const t = (l: Layer): TexNode => (this.layerTex.get(l) as TexNode).sample(at);
+    const tex = (l: Layer): TexNode => this.layerTex.get(l) as TexNode;
+    const normals = (l: Layer): TexNode | undefined => (f.tiledNormals ? (this.layerNormal.get(l) as TexNode) : undefined);
+    const tiled = (l: Layer, rotate: boolean): { color: Vec3Node; normal: Vec2Node | null } => (f.naturalTiling ? hexTiled(tex(l), at, rotate, normals(l)) : { color: tex(l).sample(at).rgb, normal: null });
     const w = attribute('weights', 'vec4');
     const wn = w.div(max(w.x.add(w.y).add(w.z).add(w.w), 0.001));
     const tint = attribute('tint', 'vec4');
-    const g = t('ground').rgb;
+    const n0 = attribute('normal', 'vec3');
+    const groundT = tiled('ground', true);
+    const sandT = tiled('sand', false);
+    const pavedT = tiled('paved', false);
+    const g = groundT.color;
     // Grass, forest, dry land and snow take the biome's colour with the soil's grain.
-    const tinted = tint.rgb.mul(dot(g, LUMA).div(this.layerMean.get('ground') as FloatU));
+    // The grain is softened (square root, clamped) so pebbles do not glow in the biome's colour.
+    const grain = sqrt(clamp(dot(g, LUMA).div(this.layerMean.get('ground') as FloatU), 0.45, 1.6));
+    const tinted = tint.rgb.mul(grain);
     const ground = mix(g, tinted, tint.a);
-    m.colorNode = ground.mul(wn.x).add(t('sand').rgb.mul(wn.y)).add(t('rock').rgb.mul(wn.z)).add(t('paved').rgb.mul(wn.w));
+    const rockT = f.naturalTiling ? triplanar(tex('rock'), positionWorld.div(this.u.tile), n0, normals('rock')) : { color: tex('rock').sample(at).rgb, normal: null };
+    m.colorNode = ground.mul(wn.x).add(sandT.color.mul(wn.y)).add(rockT.color.mul(wn.z)).add(pavedT.color.mul(wn.w));
+    if (f.detailNormals) {
+      // The layers' normal maps tilt the ground's normal (x along x, y along z).
+      // Medium quality: read once with plain tiling; high: with the same
+      // hex-tiling and triplanar draws as the colour (no repetition, no stretching).
+      const nt = (l: Layer, own: Vec2Node | null): Vec2Node => own ?? (this.layerNormal.get(l) as TexNode).sample(at).xy.mul(2).sub(1);
+      const flat = (v: Vec2Node): Vec3Node => vec3(v.x, 0, v.y);
+      const rockN = rockT.normal ?? flat(nt('rock', null));
+      const sum = flat(nt('ground', groundT.normal)).mul(wn.x.mul(float(1).sub(tint.a.mul(0.5))))
+        .add(flat(nt('sand', sandT.normal)).mul(wn.y))
+        .add(rockN.mul(wn.z))
+        .add(flat(nt('paved', pavedT.normal)).mul(wn.w));
+      m.normalNode = transformNormalToView(normalize(n0.add(sum.mul(0.7))));
+    }
     return m;
   }
 
-  private makeWaterMaterial(): MeshStandardNodeMaterial {
-    const m = new MeshStandardNodeMaterial({ roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.82 });
-    m.color = new Color(0.02, 0.12, 0.16);
-    // Without a reflection map, the sky's horizon colour stands in for the reflection.
-    m.emissiveNode = this.u.horizon.mul(0.22);
+  private makeWaterMaterial(f: RenderFeatures): MeshStandardNodeMaterial {
+    const m = new MeshStandardNodeMaterial({ roughness: 0.05, metalness: 0, transparent: true, opacity: 0.86 });
+    m.color = new Color(0.02, 0.085, 0.11);
+    // With light from the sky, the water reflects the sky itself (plus a
+    // little of the horizon scattered in the water); otherwise the horizon
+    // colour stands in for the reflection.
+    m.emissiveNode = this.u.horizon.mul(f.skyLight ? 0.1 : 0.22);
     const ripples = this.layerTex.get('water') as TexNode;
     const p = positionWorld.xz.div(9);
     // Two layers of ripples drifting apart.
@@ -389,11 +616,229 @@ export class WorldViewer {
     return mesh;
   }
 
+  /**
+   * Grass: blades on a square grid that follows the view, each cell jittered
+   * and kept or not by the grass density under it; the height comes from
+   * the terrain. All placed on the GPU: nothing to compute when the camera
+   * moves. Blades fade out towards the edge and when seen from afar.
+   */
+  private makeGrass(count: number): Mesh {
+    const side = Math.max(2, Math.floor(Math.sqrt(count)));
+    const blades = side * side;
+    const SHAPE = [-1, 0, 1, 0, -0.7, 0.45, 0.7, 0.45, 0, 1];
+    const shape = new Float32Array(blades * 10);
+    const blade = new Float32Array(blades * 5);
+    const index = new Uint32Array(blades * 9);
+    for (let i = 0; i < blades; i++) {
+      shape.set(SHAPE, i * 10);
+      blade.fill(i, i * 5, i * 5 + 5);
+      const v = i * 5;
+      index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4], i * 9);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('shape', new BufferAttribute(shape, 2));
+    g.setAttribute('blade', new BufferAttribute(blade, 1));
+    g.setAttribute('position', new BufferAttribute(new Float32Array(blades * 15), 3));
+    g.setIndex(new BufferAttribute(index, 1));
+
+    const u = this.u;
+    const id = attribute('blade', 'float');
+    const cell = vec2(id.mod(side), floor(id.div(side))).sub(Math.floor(side / 2)).add(u.grassCentre);
+    const seed = cell.x.add(cell.y.mul(2003)).add(8_388_608).toUint();
+    const pos = cell.add(vec2(hash(seed), hash(seed.add(1)))).mul(u.grassSpacing);
+    // Height: four texels of the terrain, blended; density: filtered by the GPU.
+    const gp = pos.add(u.terrainHalf).div(u.terrainCell);
+    const i0 = floor(gp);
+    const fr = fract(gp);
+    const last = u.terrainN.sub(1);
+    const at = (dx: number, dy: number): Node<'float'> => this.heightNode.load(ivec2(clamp(i0.x.add(dx), 0, last).toInt(), clamp(i0.y.add(dy), 0, last).toInt())).x;
+    const ground = mix(mix(at(0, 0), at(1, 0), fr.x), mix(at(0, 1), at(1, 1), fr.x), fr.y);
+    const texel = gp.add(0.5).div(u.terrainN);
+    const field = vec2(ground, this.densityNode.sample(texel).x);
+    const centre = u.grassCentre.mul(u.grassSpacing);
+    const fade = float(1).sub(smoothstep(u.grassRadius.mul(0.6), u.grassRadius, pos.sub(centre).length()));
+    const inside = step(abs(pos.x), u.terrainHalf).mul(step(abs(pos.y), u.terrainHalf));
+    const present = step(hash(seed.add(2)), field.y).mul(inside).mul(fade).mul(this.grassFade);
+    const tall = hash(seed.add(3)).mul(0.3).add(0.16).mul(field.y.mul(0.45).add(0.55)).mul(present);
+    const width = hash(seed.add(4)).mul(0.05).add(0.045).mul(present);
+    const angle = hash(seed.add(5)).mul(Math.PI * 2);
+    const dir = vec2(cos(angle), sin(angle));
+    const across = vec2(dir.y.negate(), dir.x);
+    const k = attribute('shape', 'vec2');
+    const t = k.y;
+    const gust = sin(u.time.mul(1.9).add(pos.x.mul(0.35)).add(pos.y.mul(0.22))).mul(0.5).add(0.6);
+    const bend = vec2(0.8, 0.6).mul(gust.mul(u.wind).mul(0.45)).add(dir.mul(0.25)).mul(tall).mul(t.mul(t));
+    const o = k.x.mul(width).mul(float(1).sub(t.mul(0.85)));
+    const m = new MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, side: DoubleSide });
+    m.positionNode = vec3(pos.x.add(across.x.mul(o)).add(bend.x), field.x.add(t.mul(tall)), pos.y.add(across.y.mul(o)).add(bend.y));
+    // Colour of the biome under the blade, darker at the root, lighter and warmer at the tip.
+    const tint = this.tintNode.sample(texel).rgb;
+    // Root as dark as the ground under it, tip lighter: the blades merge into the soil.
+    const shade = t.mul(0.45).add(0.8).mul(hash(seed.add(6)).mul(0.25).add(0.88));
+    m.colorNode = varying(mix(tint, tint.mul(vec3(1.25, 1.15, 0.7)), t.mul(0.35)).mul(shade));
+    // Mostly upward normals: blades take the light like the ground they cover.
+    m.normalNode = transformNormalToView(normalize(varying(vec3(dir.x.mul(0.3), 1, dir.y.mul(0.3)))));
+    const mesh = new Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  private readonly grassFade = uniform(1);
+
+  /** Grass for the current world and quality (none indoors, in low quality, or without green soil). */
+  private buildGrass(): void {
+    if (this.grass) {
+      this.grass.removeFromParent();
+      this.grass.geometry.dispose();
+      (this.grass.material as Material).dispose();
+      this.grass = null;
+    }
+    const f = this.features;
+    const gi = this.grassInput;
+    if (!gi || !this.terrain || f.grassBlades === 0) return;
+    this.setOwn('grass-height', floatTexture(new Float32Array(gi.height), gi.n), this.heightNode);
+    this.setOwn('grass-density', tintTexture(gi.density, gi.n, RedFormat), this.densityNode);
+    this.setOwn('grass-tint', tintTexture(gi.tint, gi.n), this.tintNode);
+    const { size, n } = this.terrain;
+    this.u.terrainHalf.value = size / 2;
+    this.u.terrainCell.value = size / (n - 1);
+    this.u.terrainN.value = n;
+    const side = Math.max(2, Math.floor(Math.sqrt(f.grassBlades)));
+    this.u.grassRadius.value = f.grassRadius;
+    this.u.grassSpacing.value = (2 * f.grassRadius) / side;
+    this.grass = this.makeGrass(f.grassBlades);
+    (this.objects.get('plant') as Group).add(this.grass);
+    this.viewDirty = true;
+  }
+
+  /** Puts a texture of ours in a node, freeing the one it replaces. */
+  private setOwn(key: string, tex: DataTexture, node: TexNode): void {
+    node.value = tex;
+    this.ownTextures.get(key)?.dispose();
+    this.ownTextures.set(key, tex);
+  }
+
   /* ---------- content ---------- */
 
   setQuality(q: Quality): void {
     this.quality = q;
     this.renderer.setPixelRatio(Math.min(PIXEL_RATIO[q], globalThis.devicePixelRatio || 1));
+    const f = RENDER[q];
+    if (f !== this.features) {
+      this.features = f;
+      const ground = this.makeGroundMaterial(f);
+      const water = this.makeWaterMaterial(f);
+      this.groundMaterial.dispose();
+      this.waterMaterial.dispose();
+      this.groundMaterial = ground;
+      this.waterMaterial = water;
+      if (this.ground) {
+        this.ground.material = ground;
+        this.ground.castShadow = f.groundShadows;
+      }
+      if (this.water) this.water.material = water;
+      this.buildGrass();
+    }
+    if (f.ambientOcclusion !== (this.pipeline !== null)) this.setupPipeline();
+    this.applyLight();
+    this.dirty = true;
+  }
+
+  /** Light from the sky outdoors only: indoors, the room hides the sky. */
+  private skyLit(): boolean {
+    return this.features.skyLight && this.terrain?.interior !== true;
+  }
+
+  /** Shadows, sky light and ambient light for the current quality and scene. */
+  private applyLight(): void {
+    const f = this.features;
+    this.sun.castShadow = f.shadowMap > 0;
+    const shadow = this.sun.shadow;
+    if (f.shadowMap > 0 && shadow.mapSize.x !== f.shadowMap) {
+      // Three resizes its shadow map by itself at the next frame.
+      shadow.mapSize.set(f.shadowMap, f.shadowMap);
+    }
+    this.framedRange = 0;
+    this.frameShadow();
+    if (!this.skyLit()) {
+      this.scene.environment = null;
+      this.envTarget?.dispose();
+      this.envTarget = null;
+    } else {
+      this.envDirty = true;
+    }
+    this.hemi.intensity = this.ambient * 1.6 * (this.skyLit() ? 0.3 : 1);
+    this.viewDirty = true;
+  }
+
+  private ambient = 0.5;
+
+  private shadowRange(): number {
+    const r = shadowRangeFor(this.orbit.distance, this.features.shadowRange);
+    return this.terrain?.interior ? Math.min(r, this.terrain.size * 0.75) : r;
+  }
+
+  private framedRange = 0;
+
+  /** Fits the shadow camera to the current range (only when it changes). */
+  private frameShadow(): void {
+    const f = this.features;
+    if (f.shadowMap === 0) return;
+    const r = this.shadowRange();
+    if (r === this.framedRange) return;
+    this.framedRange = r;
+    const shadow = this.sun.shadow;
+    const cam = shadow.camera;
+    cam.left = -r;
+    cam.right = r;
+    cam.top = r;
+    cam.bottom = -r;
+    cam.far = r * 6 + 600;
+    cam.updateProjectionMatrix();
+    shadow.normalBias = ((2 * r) / f.shadowMap) * 1.5;
+  }
+
+  /** High quality: ambient occlusion, with a pass for depth and normals first. */
+  private disposePipeline(): void {
+    this.pipeline?.dispose();
+    for (const part of this.pipelineParts) part.dispose();
+    this.pipeline = null;
+    this.pipelineParts = [];
+  }
+
+  /** Set when the GPU reported an error with ambient occlusion on: it stays off. */
+  private aoFailed = false;
+
+  private setupPipeline(): void {
+    this.disposePipeline();
+    if (!this.features.ambientOcclusion || this.aoFailed) return;
+    try {
+      const pre = pass(this.scene, this.camera);
+      pre.setMRT(mrt({ output: normalView }));
+      const occlusion = ao(pre.getTextureNode('depth'), pre.getTextureNode(), this.camera);
+      occlusion.resolutionScale = 0.5;
+      const beauty = pass(this.scene, this.camera);
+      beauty.contextNode = builtinAOContext(occlusion.getTextureNode().sample(screenUV).r);
+      const pipeline = new RenderPipeline(this.renderer);
+      pipeline.outputNode = beauty;
+      this.pipeline = pipeline;
+      this.pipelineParts = [pre, occlusion, beauty];
+    } catch (e) {
+      console.warn('Ambient occlusion unavailable:', e);
+    }
+  }
+
+  /** The sky alone, prefiltered: the light and reflections it gives the scene. */
+  private updateSkyLight(time: number): void {
+    this.envDirty = false;
+    this.envAt = time;
+    this.pmrem ??= new PMREMGenerator(this.renderer);
+    const target = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
+    this.envTarget?.dispose();
+    this.envTarget = target;
+    this.scene.environment = target.texture;
+    this.scene.environmentIntensity = 0.6;
     this.dirty = true;
   }
 
@@ -406,10 +851,12 @@ export class WorldViewer {
     const tex = dataTexture(data, size, layer !== 'water');
     const node = this.layerTex.get(layer);
     if (!node) return;
-    node.value = tex;
-    if (layer !== 'water') (this.layerMean.get(layer) as FloatU).value = meanLuminance(data);
-    this.ownTextures.get(layer)?.dispose();
-    this.ownTextures.set(layer, tex);
+    this.setOwn(layer, tex, node);
+    if (layer !== 'water') {
+      (this.layerMean.get(layer) as FloatU).value = meanLuminance(data);
+      const normal = r.data['normal'] as Uint8Array | undefined;
+      if (normal) this.setOwn(`${layer}-normal`, dataTexture(new Uint8Array(normal), size, false), this.layerNormal.get(layer) as TexNode);
+    }
     this.dirty = true;
   }
 
@@ -458,6 +905,8 @@ export class WorldViewer {
     g.setIndex(new BufferAttribute(index, 1));
     g.computeBoundingSphere();
     this.ground = new Mesh(g, this.groundMaterial);
+    this.ground.receiveShadow = true;
+    this.ground.castShadow = this.features.groundShadows;
     this.scene.add(this.ground);
 
     // Water: a plane at the water level, to the horizon around an island.
@@ -494,6 +943,8 @@ export class WorldViewer {
         const mesh = new InstancedMesh(geo, this.slotMaterials, p.instanceCount);
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         mesh.count = 0;
         return mesh;
       }) as [InstancedMesh, InstancedMesh, InstancedMesh];
@@ -506,6 +957,8 @@ export class WorldViewer {
       });
     }
     this.instances = instances;
+    const density = env.data['groundGrass'] as Uint8Array | undefined;
+    this.grassInput = env.meta['grass'] === true && density ? { height, density, tint: env.data['groundTint'] as Uint8Array, n } : null;
 
     // Camera: around the centre, kept above the ground.
     const ground = (x: number, z: number): number => heightAt(height, n, size, x, z);
@@ -523,6 +976,9 @@ export class WorldViewer {
     this.camera.near = interior ? 0.05 : 0.3;
     this.camera.far = interior ? 200 : Math.max(2500, size * 5);
     this.camera.updateProjectionMatrix();
+    this.buildGrass();
+    this.applyLight();
+    this.applyWeather();
     this.applyVisibility();
     this.viewDirty = true;
     this.dirty = true;
@@ -550,6 +1006,8 @@ export class WorldViewer {
       this.water.geometry.dispose();
       this.water = null;
     }
+    this.grassInput = null;
+    this.buildGrass();
   }
 
   setAtmosphere(a: Atmosphere): void {
@@ -565,21 +1023,38 @@ export class WorldViewer {
     const byDay = a.sun[1] > -0.02;
     const d = byDay ? a.sun : a.moon;
     this.lightDir.set(d[0], Math.max(0.05, d[1]), d[2]);
+    // Never exactly overhead: the shadow camera keeps a stable orientation.
+    if (Math.hypot(this.lightDir.x, this.lightDir.z) < 0.12 * this.lightDir.length()) this.lightDir.x += 0.12 * this.lightDir.length();
     this.aimSun();
     this.sun.color.copy(byDay ? lit(a.sunColor) : new Color(0.55, 0.62, 0.8));
     this.sun.intensity = byDay ? a.sunIntensity : 0.12;
     this.hemi.color.copy(lit(a.ambient));
     this.hemi.groundColor.copy(lit(a.ambient).multiplyScalar(0.45));
-    this.hemi.intensity = a.ambientIntensity * 1.6;
-    this.fog.color.copy(lit(a.fogColor));
-    this.fogDensity = this.terrain?.interior ? 0 : a.fogDensity;
-    this.applyFog();
+    this.ambient = a.ambientIntensity;
+    this.hemi.intensity = a.ambientIntensity * 1.6 * (this.skyLit() ? 0.3 : 1);
+    this.u.fogColor.value.copy(lit(a.fogColor));
+    this.atmosphere = a;
+    this.applyWeather();
+    this.envDirty = true;
     this.renderer.setClearColor(lit(a.skyHorizon));
     this.precipitation = a.precipitation;
     this.u.flake.value = a.precipitation === 'snow' ? 1 : 0;
     this.u.fall.value = a.precipitation === 'snow' ? 1.2 : 11;
     this.applyVisibility();
     this.dirty = true;
+  }
+
+  private atmosphere: Atmosphere | null = null;
+
+  /** Wind and fog depend on the weather and on the scene (none indoors): set again when either changes. */
+  private applyWeather(): void {
+    const a = this.atmosphere;
+    if (!a) return;
+    const indoor = this.terrain?.interior === true;
+    // Wind: stronger with clouds and rain, still in fog.
+    this.u.wind.value = indoor ? 0 : a.precipitation === 'rain' ? 1.5 : 0.45 + a.clouds * 0.5 - (a.fogDensity > 0.01 ? 0.3 : 0);
+    this.fogDensity = indoor ? 0 : a.fogDensity;
+    this.applyFog();
   }
 
   setVisibility(v: Visibility): void {
@@ -659,9 +1134,17 @@ export class WorldViewer {
       }
       const t0 = performance.now();
       if (this.viewDirty) this.placeCamera();
+      if (this.envDirty && this.skyLit() && time - this.envAt > 350) this.updateSkyLight(time);
       if (!this.dirty) return;
       this.dirty = false;
-      this.renderer.render(this.scene, this.camera);
+      if (this.pipeline) {
+        try {
+          this.pipeline.render();
+        } catch (e) {
+          console.warn('Ambient occlusion failed, drawing without it:', e);
+          this.disposePipeline();
+        }
+      } else this.renderer.render(this.scene, this.camera);
       this.cpuTotal += performance.now() - t0;
       this.frames++;
       if (time - this.statsAt >= 1000) {
@@ -688,6 +1171,12 @@ export class WorldViewer {
   private placeCamera(): void {
     this.viewDirty = false;
     const { eye, target } = cameraPose(this.orbit, this.limits);
+    this.target = target;
+    const spacing = this.u.grassSpacing.value;
+    this.u.grassCentre.value.set(Math.round(target[0] / spacing), Math.round(target[2] / spacing));
+    // Grass blades would only shimmer from afar.
+    this.grassFade.value = 1 - Math.min(1, Math.max(0, (this.orbit.distance - 70) / 80));
+    if (this.grass) this.grass.visible = this.grassFade.value > 0;
     this.camera.position.set(...eye);
     this.camera.lookAt(...target);
     this.camera.updateMatrixWorld();
@@ -714,10 +1203,18 @@ export class WorldViewer {
   /** Direction towards the light (sun by day, moon by night). */
   private readonly lightDir = new Vector3(0, 1, 0);
 
-  /** The light keeps its direction and follows the camera (its shadows stay sharp near it). */
+  /**
+   * The light keeps its direction and follows the point looked at; its
+   * shadow map moves by whole texels, so shadows do not shimmer.
+   */
   private aimSun(): void {
-    this.sun.target.position.copy(this.camera.position);
-    this.sun.position.copy(this.camera.position).addScaledVector(this.lightDir, 100);
+    const f = this.features;
+    this.frameShadow();
+    const r = this.shadowRange();
+    const c = f.shadowMap > 0 ? shadowCentre(this.target, [this.lightDir.x, this.lightDir.y, this.lightDir.z], r, f.shadowMap) : this.target;
+    this.sun.target.position.set(...c);
+    this.sun.target.updateMatrixWorld();
+    this.sun.position.set(...c).addScaledVector(this.lightDir, r * 3 + 300);
   }
 
   /**
@@ -725,7 +1222,7 @@ export class WorldViewer {
    * weather never hides the whole scene: at most down to 35 % of its density.
    */
   private applyFog(): void {
-    this.fog.density = this.fogDensity * Math.min(1, Math.max(0.35, 220 / Math.max(1, this.orbit.distance)));
+    this.u.fogDensity.value = this.fogDensity * Math.min(1, Math.max(0.35, 220 / Math.max(1, this.orbit.distance)));
   }
 
   stats(): FrameStats {
@@ -751,6 +1248,9 @@ export class WorldViewer {
     void this.renderer.setAnimationLoop(null);
     this.clearWorld();
     for (const t of this.ownTextures.values()) t.dispose();
+    this.disposePipeline();
+    this.envTarget?.dispose();
+    this.pmrem?.dispose();
     for (const m of this.slotMaterials) m.dispose();
     this.groundMaterial.dispose();
     this.waterMaterial.dispose();
