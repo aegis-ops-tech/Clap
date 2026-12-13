@@ -28,6 +28,7 @@ export function World3D({
   quality,
   onBackend,
   onStats,
+  onViewer,
 }: {
   terrain: Resource | null;
   scene: Resource | null;
@@ -37,6 +38,8 @@ export function World3D({
   quality: Quality;
   onBackend: (b: ViewBackend) => void;
   onStats: (s: FrameStats) => void;
+  /** The viewer once created (null while loading or without 3D), for the final photo. */
+  onViewer?: (v: WorldViewer | null) => void;
 }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -52,6 +55,11 @@ export function World3D({
   useEffect(() => {
     onBackend(backend);
   }, [backend, onBackend]);
+
+  useEffect(() => {
+    onViewer?.(viewer);
+    return () => onViewer?.(null);
+  }, [viewer, onViewer]);
 
   useEffect(() => {
     let cancelled = false;

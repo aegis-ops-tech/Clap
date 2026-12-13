@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extensionOf, findForbiddenMedia, isIgnoredDir } from './media-policy.ts';
+import { checkCc0, extensionOf, findForbiddenMedia, isIgnoredDir } from './media-policy.ts';
 
 describe('media policy', () => {
   it('flags images, sounds, videos, 3D models and fonts', () => {
@@ -36,5 +36,16 @@ describe('media policy', () => {
     ]) {
       expect(findForbiddenMedia([bad]), bad).toEqual([bad]);
     }
+  });
+
+  it('accepts a CC0 file only with an https source, the CC0 licence and the right hash', () => {
+    const good = { path: 'public/cc0/rock.jpg', source: 'https://polyhaven.com/a/rock', licence: 'CC0-1.0', sha256: 'AB12' };
+    const hashes: Record<string, string> = { 'public/cc0/rock.jpg': 'ab12' };
+    const hashOf = (p: string) => hashes[p] ?? null;
+    expect(checkCc0([good], hashOf)).toEqual([]);
+    expect(checkCc0([{ ...good, licence: 'CC-BY-4.0' }], hashOf)).toEqual(['public/cc0/rock.jpg: licence must be CC0-1.0, not CC-BY-4.0']);
+    expect(checkCc0([{ ...good, source: 'polyhaven.com' }], hashOf)).toEqual(['public/cc0/rock.jpg: source must be an https address']);
+    expect(checkCc0([{ ...good, sha256: 'ff' }], hashOf)).toEqual(['public/cc0/rock.jpg: SHA-256 differs from the one listed']);
+    expect(checkCc0([{ ...good, path: 'gone.jpg' }], hashOf)).toEqual(['gone.jpg: file not found']);
   });
 });

@@ -31,7 +31,7 @@ import {
   withTerrain,
   type Layer,
 } from '../../app/environments.ts';
-import { formatDuration } from '../../app/format.ts';
+import { formatDuration, formatSeed } from '../../app/format.ts';
 import { MemoryCache, textureMemory } from '../../app/memoryCache.ts';
 import { library } from '../../app/textures.ts';
 import { useComputed } from '../../app/useComputed.ts';
@@ -50,7 +50,8 @@ import { SeedField } from '../SeedField.tsx';
 import { SettingsForm } from '../SettingsForm.tsx';
 import { BiomeMap } from './BiomeMap.tsx';
 import { VIEW_BACKEND_LABELS, World3D, type ViewBackend } from './World3D.tsx';
-import type { FrameStats, Visibility } from './world.ts';
+import { PhotoPanel } from './PhotoPanel.tsx';
+import type { FrameStats, Visibility, WorldViewer } from './world.ts';
 
 /** Variant previews: small terrains kept in memory only. */
 const variantMemory = new MemoryCache(64 * 1024 * 1024);
@@ -201,6 +202,7 @@ export function EnvironmentScreen({ api, project, wide, inspector }: { api: Proj
   const [visibility, setVisibility] = useState<Visibility>({ plant: true, rock: true, building: true, water: true, weather: true });
   const [backend, setBackend] = useState<ViewBackend>('loading');
   const [stats, setStats] = useState<FrameStats | null>(null);
+  const [viewer, setViewer] = useState<WorldViewer | null>(null);
   const [round, setRound] = useState(0);
   const [seedLocked, setSeedLocked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -255,7 +257,7 @@ export function EnvironmentScreen({ api, project, wide, inspector }: { api: Proj
       <section className="environment-stage" aria-label="Aperçu du décor">
         <div className="environment-views">
           <div className="view-world">
-            <World3D terrain={terrainRes} scene={sceneRes} layers={layers} atmosphere={atmo} visibility={visibility} quality={tv.quality} onBackend={setBackend} onStats={setStats} />
+            <World3D terrain={terrainRes} scene={sceneRes} layers={layers} atmosphere={atmo} visibility={visibility} quality={tv.quality} onBackend={setBackend} onStats={setStats} onViewer={setViewer} />
           </div>
           {wide && terrainRes && (
             <figure className="view-top">
@@ -325,6 +327,16 @@ export function EnvironmentScreen({ api, project, wide, inspector }: { api: Proj
           </div>
         </div>
       </section>
+
+      {ready && (
+        <PhotoPanel
+          viewer={done && sceneRes && terrainRes ? viewer : null}
+          template={TEMPLATE_LABELS[template]}
+          seed={formatSeed(terrainNode(project).seed)}
+          seedNumber={terrainNode(project).seed}
+          phone={!wide}
+        />
+      )}
 
       <section className="card variants" aria-labelledby="env-variants-title">
         <div className="card-head">

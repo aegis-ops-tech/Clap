@@ -65,6 +65,8 @@ Les paquets propres à un système (binaires natifs `*-linux-*`, `*-darwin-*`, `
 | std-env | 4.3.0 | MIT | outil de développement |
 | style-mod | 4.1.5 | MIT | application |
 | three | 0.187.0 | MIT | application |
+| three-gpu-pathtracer | 0.0.31 | MIT | application |
+| three-mesh-bvh | 0.10.1 | MIT | application |
 | tinybench | 6.2.5 | MIT | outil de développement |
 | tinyexec | 1.5.1 | MIT | outil de développement |
 | tinyglobby | 0.2.17 | MIT | outil de développement |

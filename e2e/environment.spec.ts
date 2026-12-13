@@ -93,6 +93,43 @@ test('a preset and an environment of one\'s own can be used', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Ouvrir « Forêt 1 »' })).toHaveCount(0);
 });
 
+// SPEC § 5.3b: the final photo. This browser has no WebGPU, so the photo is
+// made by the fallback (preview frames accumulated); the path tracer is
+// checked on a real device.
+test('a final photo is computed, shown and downloaded', async ({ page }) => {
+  test.setTimeout(300_000);
+  await openEnvironments(page);
+  await waitForScene(page);
+  await expect(page.getByRole('combobox', { name: 'Taille de la photo' })).toHaveValue(isPhoneWidth(page) ? '720p' : '1080p');
+  await page.getByRole('combobox', { name: 'Taille de la photo' }).selectOption('720p');
+  await expect(page.getByRole('radio', { name: 'Brouillon' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Prendre la photo finale' }).click();
+  await expect(page.getByTestId('photo-status')).toContainText('images de l’aperçu cumulées');
+  await expect(page.getByTestId('photo-done')).toContainText('1280 × 720, 16 passes', { timeout: 240_000 });
+  const photo = page.getByRole('img', { name: 'Photo finale du décor, 1280 × 720' });
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1280);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Télécharger la photo' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^clap-foret-[0-9A-F]{8}-720p\.png$/);
+  // The preview comes back after the photo.
+  await expect(page.getByRole('img', { name: /^Vue 3D du décor/ })).toBeVisible();
+});
+
+test('a photo can be stopped', async ({ page }) => {
+  test.skip(isPhoneWidth(page), 'one width is enough');
+  test.setTimeout(180_000);
+  await openEnvironments(page);
+  await waitForScene(page);
+  await page.getByRole('combobox', { name: 'Taille de la photo' }).selectOption('720p');
+  await page.getByRole('radio', { name: 'Finale' }).click();
+  await page.getByRole('button', { name: 'Prendre la photo finale' }).click();
+  await expect(page.getByTestId('photo-status')).toContainText(/Passe [1-9]/, { timeout: 120_000 });
+  await page.getByRole('button', { name: 'Arrêter la photo' }).click();
+  await expect(page.getByTestId('photo-message')).toHaveText('Photo arrêtée.');
+  await expect(page.getByRole('button', { name: 'Prendre la photo finale' })).toBeEnabled();
+  await expect(page.getByTestId('photo-done')).toHaveCount(0);
+});
+
 // SPEC § 5.3: reference images of the six templates, compared with a
 // tolerance. Drawn in software here (no GPU), on one width.
 test.describe('reference images', () => {

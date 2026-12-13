@@ -9,6 +9,8 @@
 | 2 | Textures | Fait (voir ci-dessous) |
 | 3 | Environnements | Fait |
 | 3c | Rendu naturel | Fait |
+| 3d | Photo finale | Fait |
+| 3e | Médias CC0 importés | À faire |
 | 4 | Caméra et export | À faire |
 | 5 | Génome et maillage | À faire |
 | 6 | Évolution | À faire |
@@ -158,3 +160,17 @@ Vérification :
 Reste à faire / limites :
 - 30 images/s en qualité moyenne à confirmer sur le téléphone : c'est le bloc le plus lourd pour la carte graphique.
 - Les tests d'images de référence tolèrent de petits écarts de couleur : une ombre légère peut passer inaperçue.
+
+## Bloc 3d — Photo finale (2026-12-13)
+
+Fait :
+- Accord écrit pour les médias CC0 noté dans CLAUDE.md, SPEC § 1.1 et DECISIONS ; contrôle `pnpm check` : un média CC0 du dépôt doit être listé dans docs/media-cc0.json avec source, licence et empreinte (liste vide pour l'instant).
+- Photo finale depuis l'écran Décors : lancer de rayons en WebGPU (three-gpu-pathtracer, MIT), sinon images de l'aperçu cumulées ; toujours en qualité haute ; 1280 × 720 ou 1920 × 1080 ; brouillon ou finale ; progression, temps, arrêt ; téléchargement en PNG.
+- Appareil sans carte graphique : qualité basse proposée.
+
+Vérification : voir le compte rendu du bloc (sorties de `pnpm check` et `pnpm e2e`).
+
+Reste à faire / limites :
+- Le lancer de rayons n'a pas pu être essayé ici (navigateur de test sans WebGPU) : à essayer sur votre ordinateur et votre téléphone.
+- Bloc 3e : import de vos matières et ciels HDR CC0.
+- Les formes (arbres, bâtiments) restent celles du bloc 3a : prochain frein au réalisme.

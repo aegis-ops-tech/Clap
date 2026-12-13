@@ -28,7 +28,9 @@
     "@codemirror/view": "6.44.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "three-gpu-pathtracer": "0.0.31",
+    "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

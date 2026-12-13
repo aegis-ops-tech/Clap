@@ -606,3 +606,10 @@ input[type='file'] { max-width: 100%; min-height: var(--tap); }
 }
 .saved-env { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .saved-env .button:first-child { flex: 1; justify-content: flex-start; min-width: 0; }
+
+/* Final photo (block 3d) */
+.photo-panel .photo-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.photo-panel .photo-progress progress { width: 100%; }
+.photo-result { margin: 12px 0 0; }
+.photo-result img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.photo-result figcaption { margin-top: 6px; }

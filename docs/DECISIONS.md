@@ -158,4 +158,10 @@ Chaque choix important, avec sa raison. Le plus récent en haut.
 | Pas de téléchargement depuis Poly Haven par Claude | L'accès réseau de la session à Poly Haven a été refusé : vous téléchargez les fichiers, Clap les importe | Respecte votre refus ; l'import marche aussi hors ligne. |
 | Photo finale | `three-gpu-pathtracer` (MIT) en WebGPU, qui lit nos matériaux TSL | Lancer de rayons progressif déjà écrit et maintenu ; écrire le nôtre prendrait des semaines. |
 | Débruitage | Pas d'Open Image Denoise | C'est un réseau de neurones : interdit par « aucun modèle d'IA ». On compte sur le nombre de passes. |
-| Repli sans WebGPU | Accumulation d'images de l'aperçu décalées d'une fraction de pixel et d'un soleil légèrement déplacé | Disponible partout ; c'est aussi ce que les tests automatiques vérifient. |
+| Repli sans WebGPU | Accumulation d'images de l'aperçu décalées d'une fraction de pixel (suite de Halton décalée par la graine) et d'un soleil déplacé sur un petit disque (ombres douces) ; 16 images en brouillon, 64 en finale | Disponible partout ; c'est aussi ce que les tests automatiques vérifient. |
+| Qualité de la photo | Toujours celle de la qualité haute (ombres, herbe, relief fin, lumière du ciel), puis retour à celle de l'aperçu | La photo est lente par principe ; sur un appareil sans carte graphique, l'aperçu est en basse. |
+| Passes du lancer de rayons | 64 échantillons par point en brouillon, 512 en finale | Sans débruitage, il faut des centaines d'échantillons pour une image propre. |
+| Couleurs de la photo | Lumière linéaire lue sur le GPU, puis la même courbe Neutral que l'aperçu et sRGB, appliquées par notre code | Même rendu que l'aperçu, quel que soit le moteur. |
+| Chargement | Le moteur de lancer de rayons (421 Ko) n'est chargé qu'à la première photo | L'ouverture de l'application n'est pas ralentie. |
+| Import des médias CC0 | Repoussé au bloc 3e | Il faut garder les fichiers dans le projet et décoder les ciels HDR dans un worker : un bloc à lui seul. |
+| Appareil sans carte graphique | Qualité basse proposée quand la 3D est dessinée par le processeur (SwiftShader, llvmpipe) | La qualité haute, choisie par défaut sur ordinateur, bloquait la page du serveur de test. |

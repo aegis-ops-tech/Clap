@@ -46,3 +46,28 @@ export function findForbiddenMedia(paths: readonly string[], allowlist: readonly
   const allowed = new Set(allowlist);
   return paths.filter((p) => MEDIA_EXTENSIONS.has(extensionOf(p)) && !allowed.has(p) && !isOwnScreenshot(p)).toSorted();
 }
+
+/** A CC0 file allowed by the written exception of 2026-12-13 (CLAUDE.md). */
+export interface Cc0Entry {
+  path: string;
+  source: string;
+  licence: string;
+  sha256: string;
+}
+
+/**
+ * Problems with the CC0 list: each entry needs an https source, the CC0
+ * licence and the SHA-256 of the file as it is in the repository.
+ * `hashOf` returns null when the file is missing.
+ */
+export function checkCc0(entries: readonly Cc0Entry[], hashOf: (path: string) => string | null): string[] {
+  const problems: string[] = [];
+  for (const e of entries) {
+    if (!/^https:\/\/\S+$/.test(e.source)) problems.push(`${e.path}: source must be an https address`);
+    if (e.licence !== 'CC0-1.0') problems.push(`${e.path}: licence must be CC0-1.0, not ${e.licence}`);
+    const h = hashOf(e.path);
+    if (h === null) problems.push(`${e.path}: file not found`);
+    else if (h !== e.sha256.toLowerCase()) problems.push(`${e.path}: SHA-256 differs from the one listed`);
+  }
+  return problems;
+}

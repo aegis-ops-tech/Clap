@@ -59,7 +59,12 @@ import {
 } from 'three/tsl';
 import {
   NeutralToneMapping,
+  NoToneMapping,
   BackSide,
+  CubeCamera,
+  CubeRenderTarget,
+  HalfFloatType,
+  RenderTarget as ColorTarget,
   BufferAttribute,
   ClampToEdgeWrapping,
   BufferGeometry,
@@ -109,6 +114,42 @@ import { INSTANCE_STRIDE } from '../../modules/environment/scene.ts';
 import { assignLods, type LodTargets, type Plane, type ProtoView } from './lod.ts';
 import { cameraPose, keyMove, slide, startOrbit, turn, zoom, type Orbit, type OrbitLimits } from './orbit.ts';
 import { RENDER, shadowCentre, shadowRangeFor, type RenderFeatures } from './render.ts';
+import { accumulate, developPhoto, halfToFloat, photoJitter, SUN_SPREAD, type PhotoMethod } from './photo.ts';
+
+export interface PhotoRequest {
+  width: number;
+  height: number;
+  /** Samples per pixel (path tracer) or frames averaged (fallback), by method. */
+  passes: Record<PhotoMethod, number>;
+  seed: number;
+  /** 'auto': the path tracer when WebGPU draws, else the fallback. */
+  method: 'auto' | 'accumulation';
+  signal?: AbortSignal;
+  onProgress?: (done: number, total: number, method: PhotoMethod) => void;
+}
+
+export interface Photo {
+  /** sRGB, 3 bytes a pixel, row 0 at the top. */
+  rgb: Uint8Array;
+  width: number;
+  height: number;
+  method: PhotoMethod;
+  passes: number;
+  ms: number;
+  /** Why the path tracer was not used, when it was asked for and failed. */
+  fallbackReason: string | null;
+}
+
+const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+
+/** Linear RGBA values read from the GPU, as numbers. */
+function toFloats(data: ArrayLike<number>): Float32Array {
+  if (data instanceof Float32Array) return data;
+  const out = new Float32Array(data.length);
+  if (data instanceof Uint16Array) for (let i = 0; i < data.length; i++) out[i] = halfToFloat(data[i] as number);
+  else for (let i = 0; i < data.length; i++) out[i] = data[i] as number;
+  return out;
+}
 
 export type Backend = 'webgpu' | 'webgl2';
 
@@ -1126,7 +1167,7 @@ export class WorldViewer {
     void this.renderer.setAnimationLoop((time) => {
       const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
       last = time;
-      if (this.disposed || !this.visible || !this.terrain) return;
+      if (this.disposed || !this.visible || !this.terrain || this.photographing) return;
       if (this.motion) {
         this.u.time.value += dt;
         this.u.waterShift.value.set(this.u.time.value * 0.011, this.u.time.value * 0.007);
@@ -1223,6 +1264,171 @@ export class WorldViewer {
    */
   private applyFog(): void {
     this.u.fogDensity.value = this.fogDensity * Math.min(1, Math.max(0.35, 220 / Math.max(1, this.orbit.distance)));
+  }
+
+  /* ---------- final photo (SPEC § 5.3b) ---------- */
+
+  private photographing = false;
+
+  /**
+   * Computes a photo of the current view. The preview stops meanwhile and
+   * comes back as it was. Throws an AbortError when `signal` aborts.
+   */
+  async photo(req: PhotoRequest): Promise<Photo> {
+    if (this.photographing) throw new Error('A photo is already being computed.');
+    if (!this.terrain) throw new Error('No environment to photograph.');
+    this.photographing = true;
+    const t0 = performance.now();
+    const aspect = this.camera.aspect;
+    const toneMapping = this.renderer.toneMapping;
+    const quality = this.quality;
+    let fallbackReason: string | null = null;
+    try {
+      // Slow by design: every effect of the high quality, whatever the preview's.
+      if (quality !== 'high') this.setQuality('high');
+      if (this.skyLit()) this.updateSkyLight(performance.now());
+      // The photo's frame decides what is drawn (levels of detail, culling).
+      this.camera.aspect = req.width / req.height;
+      this.camera.updateProjectionMatrix();
+      this.placeCamera();
+      this.renderer.toneMapping = NoToneMapping;
+      if (req.method === 'auto' && this.backend === 'webgpu') {
+        try {
+          const sum = await this.pathTrace(req);
+          return this.developed(sum, req, 'pathtracer', 1, t0, null);
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') throw e;
+          console.warn('Path tracer failed, photo by accumulation:', e);
+          fallbackReason = (e as Error).message || String(e);
+        }
+      }
+      const sum = await this.accumulatePhoto(req);
+      return this.developed(sum, req, 'accumulation', req.passes.accumulation, t0, fallbackReason);
+    } finally {
+      this.renderer.setRenderTarget(null);
+      this.renderer.toneMapping = toneMapping;
+      if (this.quality !== quality) this.setQuality(quality);
+      this.camera.clearViewOffset();
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+      this.photographing = false;
+      this.envDirty = true;
+      this.viewDirty = true;
+      this.dirty = true;
+    }
+  }
+
+  private developed(sum: Float32Array, req: PhotoRequest, method: PhotoMethod, passes: number, t0: number, fallbackReason: string | null): Photo {
+    // WebGL reads rows from the bottom; WebGPU from the top.
+    const rgb = developPhoto(sum, req.width, req.height, passes, 1, this.backend === 'webgl2');
+    return { rgb, width: req.width, height: req.height, method, passes: method === 'pathtracer' ? req.passes.pathtracer : passes, ms: Math.round(performance.now() - t0), fallbackReason };
+  }
+
+  private async readTarget(rt: ColorTarget, sum: Float32Array): Promise<void> {
+    const data = await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);
+    accumulate(sum, toFloats(data as unknown as ArrayLike<number>));
+  }
+
+  private checkAbort(signal?: AbortSignal): void {
+    if (signal?.aborted) throw new DOMException('Photo stopped', 'AbortError');
+  }
+
+  /**
+   * Fallback: frames of the preview shifted by a fraction of a pixel (smooth
+   * edges) with the light moved across a small disc (soft shadows), averaged.
+   */
+  private async accumulatePhoto(req: PhotoRequest): Promise<Float32Array> {
+    const { width, height } = req;
+    const n = req.passes.accumulation;
+    const rt = new ColorTarget(width, height, { type: HalfFloatType });
+    const sum = new Float32Array(width * height * 4);
+    const light = this.lightDir.clone();
+    const u = new Vector3().crossVectors(light, Math.abs(light.y) < 0.95 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).normalize();
+    const v = new Vector3().crossVectors(light, u);
+    try {
+      for (const [i, j] of photoJitter(req.seed, n).entries()) {
+        this.checkAbort(req.signal);
+        this.camera.setViewOffset(width, height, j.dx, j.dy, width, height);
+        this.lightDir.copy(light).addScaledVector(u, j.lx * SUN_SPREAD).addScaledVector(v, j.ly * SUN_SPREAD).normalize();
+        this.aimSun();
+        this.renderer.setRenderTarget(rt);
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.setRenderTarget(null);
+        await this.readTarget(rt, sum);
+        req.onProgress?.(i + 1, n, 'accumulation');
+        await nextFrame();
+      }
+      return sum;
+    } finally {
+      this.lightDir.copy(light);
+      this.aimSun();
+      rt.dispose();
+    }
+  }
+
+  /**
+   * Path tracing with three-gpu-pathtracer (WebGPU): the sky becomes the
+   * environment, the sun stays a light; the preview-only parts (sky dome,
+   * particles, grass blades, ambient fill) are hidden meanwhile.
+   */
+  private async pathTrace(req: PhotoRequest): Promise<Float32Array> {
+    const { WebGPUPathTracer } = await import('three-gpu-pathtracer/webgpu');
+    const { width, height } = req;
+    const hidden = [this.sky, this.weather, this.hemi, ...(this.grass ? [this.grass] : [])].filter((o) => o.visible);
+    const env = { environment: this.scene.environment, background: this.scene.background, intensity: this.scene.environmentIntensity };
+    const cube = new CubeRenderTarget(256, { type: HalfFloatType });
+    const cubeCamera = new CubeCamera(0.05, 10, cube);
+    const tracer = new WebGPUPathTracer(this.renderer);
+    const rt = new ColorTarget(width, height, { type: HalfFloatType });
+    try {
+      cubeCamera.update(this.renderer, this.envScene);
+      for (const o of hidden) o.visible = false;
+      this.scene.environment = cube.texture;
+      this.scene.background = cube.texture;
+      this.scene.environmentIntensity = this.skyLit() ? 1 : 0.4;
+      tracer.synchronizeRenderSize = false;
+      tracer.setSize(width, height);
+      tracer.renderToCanvas = false;
+      tracer.dynamicLowRes = false;
+      tracer.renderDelay = 0;
+      tracer.maxSamples = req.passes.pathtracer;
+      let failure: Error | null = null;
+      const state = { done: false };
+      tracer.addEventListener('complete', () => {
+        state.done = true;
+      });
+      tracer.addEventListener('progress', (e: { stage: string; samples?: { avg: number } }) => {
+        if (e.stage === 'rendering' && e.samples) req.onProgress?.(Math.min(req.passes.pathtracer, Math.floor(e.samples.avg)), req.passes.pathtracer, 'pathtracer');
+      });
+      const device = (this.renderer.backend as { device?: EventTarget }).device;
+      const onError = (e: Event): void => {
+        failure = new Error((e as Event & { error?: { message?: string } }).error?.message ?? 'GPU error');
+      };
+      device?.addEventListener('uncapturederror', onError);
+      try {
+        await tracer.setScene(this.scene, this.camera);
+        while (!state.done) {
+          this.checkAbort(req.signal);
+          if (failure) throw failure;
+          tracer.renderSample();
+          await nextFrame();
+        }
+      } finally {
+        device?.removeEventListener('uncapturederror', onError);
+      }
+      tracer.renderTo(rt, { output: 'accumulated' });
+      const sum = new Float32Array(width * height * 4);
+      await this.readTarget(rt, sum);
+      return sum;
+    } finally {
+      tracer.dispose();
+      rt.dispose();
+      cube.dispose();
+      for (const o of hidden) o.visible = true;
+      this.scene.environment = env.environment;
+      this.scene.background = env.background;
+      this.scene.environmentIntensity = env.intensity;
+    }
   }
 
   stats(): FrameStats {

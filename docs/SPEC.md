@@ -454,43 +454,49 @@ lumière, météo).
 - Eau : surface animée et reflets simples, pas de simulation de fluide.
 - Pluie et neige : particules, sans accumulation.
 
-### 5.3b Rendu final et médias CC0 [bloc 3d]
+### 5.3b Photo finale [bloc 3d]
 
 **Rôle.** Une image du décor bien plus proche d'une photo que l'aperçu, au
 prix du temps de calcul ; le bloc 4 s'en servira pour chaque image de la
 vidéo.
-- **Photo finale** : depuis la vue du décor, un bouton calcule l'image en
-  suivant le trajet de la lumière (lancer de rayons, WebGPU) : lumière
-  indirecte, ombres douces, reflets. L'image s'affine pendant le calcul ;
-  nombre de passes au choix (brouillon ou finale) ; progression, temps
-  écoulé ; arrêt possible ; enregistrement en PNG dans la bibliothèque et
-  téléchargement.
+- Depuis la vue du décor, un bouton calcule l'image en suivant le trajet
+  de la lumière (lancer de rayons, WebGPU) : lumière indirecte, ombres
+  douces, reflets. Toujours avec tous les effets de la qualité haute, quelle
+  que soit celle de l'aperçu.
+- Taille 1280 × 720 ou 1920 × 1080 ; finition « brouillon » ou « finale »
+  (nombre de passes) ; progression, temps écoulé ; arrêt possible ;
+  téléchargement en PNG (la bibliothèque d'images viendra avec le bloc 4).
 - **Sans WebGPU** (ou s'il échoue) : repli par accumulation d'images de
-  l'aperçu en qualité haute, légèrement décalées (bords lissés, ombres
-  douces). Moins réaliste, mais disponible partout.
-- **Médias CC0 importés** : une matière (image de couleur, et si on les
-  a, relief et rugosité) ou un ciel HDR (`.hdr`) téléchargés par vous,
-  par exemple sur Poly Haven. La matière remplace une couche du décor ; le
-  ciel éclaire le décor et la photo finale. Source et licence gardées
-  avec la ressource.
+  l'aperçu légèrement décalées (bords lissés, ombres douces). Moins
+  réaliste, mais disponible partout ; la raison de l'échec est affichée.
 - Pas de débruitage par réseau de neurones (règle « aucune IA »).
 
 **Tests automatiques.**
-- Contrôle des médias : un fichier CC0 du dépôt doit être listé avec sa
-  source, sa licence et son empreinte, sinon `pnpm check` échoue.
-- Lecture d'un fichier `.hdr` construit par le test ; fichiers abîmés
-  refusés avec un message.
-- Repli : l'image accumulée est produite, enregistrée et téléchargeable
-  (le navigateur de test n'a pas WebGPU).
-- Même graine, même vue, même nombre de passes : même image (suite de
-  décalages tirée de la graine).
+- Repli : la photo est calculée, affichée et téléchargée ; elle peut être
+  arrêtée (le navigateur de test n'a pas WebGPU).
+- Même graine, même suite de décalages ; courbe de tons identique à celle
+  de l'aperçu ; lignes dans le bon ordre.
 
 **Limites.**
 - Le lancer de rayons demande WebGPU (Chrome sur Android et ordinateur,
   Safari récent) ; il se vérifie sur vos appareils, pas dans les tests
   automatiques.
-- L'herbe en brins et le vent ne figurent pas dans la photo finale de ce
-  bloc (l'herbe reste dans la texture du sol).
+- L'herbe en brins et le vent ne figurent pas dans le lancer de rayons
+  (l'herbe reste dans la couleur du sol).
+- La photo améliore la lumière, pas la forme des objets (arbres et
+  bâtiments du bloc 3a).
+
+### 5.3c Médias CC0 importés [bloc 3e]
+
+- Une matière (image de couleur, et si on les a, relief et rugosité) ou un
+  ciel HDR (`.hdr`) téléchargés par vous, par exemple sur Poly Haven. La
+  matière remplace une couche du décor ; le ciel éclaire le décor et la
+  photo finale. Fichiers gardés dans le projet, source et licence notées.
+- Fichiers du dépôt : un média CC0 doit être listé dans
+  `docs/media-cc0.json` avec sa source, sa licence et son empreinte, sinon
+  `pnpm check` échoue (contrôle déjà en place depuis le bloc 3d).
+- Tests : lecture d'un `.hdr` construit par le test ; fichiers abîmés
+  refusés avec un message ; matière importée appliquée à une couche.
 
 ---
 
@@ -1070,7 +1076,7 @@ mode avion ; 30 images/s sur votre téléphone en qualité moyenne ; export
 | 0 | Socle autonome | § 5.0 |
 | 1 | Noyau reproductible et projets ; **écriture du scénario et du contexte** | § 5.1, § 5.8.1 |
 | 2 | Textures | § 5.2 |
-| 3 | Environnements | § 5.3 |
+| 3 | Environnements (3c : rendu naturel ; 3d : photo finale ; 3e : médias CC0 importés) | § 5.3, § 5.3b, § 5.3c |
 | 4 | Caméra et export (première vidéo) | § 5.4 |
 | 5 | Génome et maillage des personnages | § 5.5 |
 | 6 | Évolution | § 5.6 |
