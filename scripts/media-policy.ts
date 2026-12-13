@@ -1,5 +1,7 @@
 /**
- * CLAUDE.md: no third-party media in the repository. Every image, sound or 3D
+ * CLAUDE.md: no third-party media in the repository, except CC0 materials,
+ * skies and base bodies listed in docs/media-cc0.json (written exception of
+ * 2026-12-13). Every image, sound or 3D
  * model is computed by our code; only the user's own files are imported at
  * run time. Fonts must be OFL and listed in docs/media-allowlist.json.
  */
@@ -55,6 +57,9 @@ export interface Cc0Entry {
   sha256: string;
 }
 
+/** What the exception covers: images (materials), skies, 3D models (base bodies). */
+export const CC0_EXTENSIONS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif', 'hdr', 'exr', 'ktx2', 'glb', 'gltf', 'obj']);
+
 /**
  * Problems with the CC0 list: each entry needs an https source, the CC0
  * licence and the SHA-256 of the file as it is in the repository.
@@ -63,6 +68,12 @@ export interface Cc0Entry {
 export function checkCc0(entries: readonly Cc0Entry[], hashOf: (path: string) => string | null): string[] {
   const problems: string[] = [];
   for (const e of entries) {
+    const missing = (['path', 'source', 'licence', 'sha256'] as const).filter((k) => typeof e[k] !== 'string');
+    if (missing.length > 0) {
+      problems.push(`${typeof e.path === 'string' ? e.path : '(no path)'}: ${missing.join(', ')} missing`);
+      continue;
+    }
+    if (!CC0_EXTENSIONS.has(extensionOf(e.path))) problems.push(`${e.path}: only materials, skies and base bodies may be CC0 (not .${extensionOf(e.path)})`);
     if (!/^https:\/\/\S+$/.test(e.source)) problems.push(`${e.path}: source must be an https address`);
     if (e.licence !== 'CC0-1.0') problems.push(`${e.path}: licence must be CC0-1.0, not ${e.licence}`);
     const h = hashOf(e.path);

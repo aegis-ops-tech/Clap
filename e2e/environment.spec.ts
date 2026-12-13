@@ -109,10 +109,39 @@ test('a final photo is computed, shown and downloaded', async ({ page }) => {
   const photo = page.getByRole('img', { name: 'Photo finale du décor, 1280 × 720' });
   await expect(photo).toBeVisible();
   expect(await photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1280);
+  await expect(page.getByTestId('photo-message')).toHaveText('Sans lancer de rayons : WebGPU indisponible sur ce navigateur. Photo faite par images cumulées.');
+  // A real picture, the right way up: varied, neither black nor white, sky (brighter, bluer) at the top.
+  const look = await photo.evaluate((img: HTMLImageElement) => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    g.drawImage(img, 0, 0);
+    const band = (y0: number, y1: number) => {
+      const d = g.getImageData(0, Math.round(y0 * c.height), c.width, Math.round((y1 - y0) * c.height)).data;
+      let lum = 0;
+      let blue = 0;
+      let sq = 0;
+      const n = d.length / 4;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = 0.2126 * (d[i] as number) + 0.7152 * (d[i + 1] as number) + 0.0722 * (d[i + 2] as number);
+        lum += l;
+        sq += l * l;
+        blue += (d[i + 2] as number) - (d[i] as number);
+      }
+      return { mean: lum / n, sd: Math.sqrt(Math.max(0, sq / n - (lum / n) ** 2)), blue: blue / n };
+    };
+    return { all: band(0, 1), top: band(0, 0.1), bottom: band(0.9, 1) };
+  });
+  expect(look.all.mean).toBeGreaterThan(30);
+  expect(look.all.mean).toBeLessThan(230);
+  expect(look.all.sd).toBeGreaterThan(8);
+  expect(look.top.mean).toBeGreaterThan(look.bottom.mean);
+  expect(look.top.blue).toBeGreaterThan(look.bottom.blue);
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Télécharger la photo' }).click()]);
   expect(file.suggestedFilename()).toMatch(/^clap-foret-[0-9A-F]{8}-720p\.png$/);
-  // The preview comes back after the photo.
-  await expect(page.getByRole('img', { name: /^Vue 3D du décor/ })).toBeVisible();
+  // Another photo can be taken: the preview is back.
+  await expect(page.getByRole('button', { name: 'Prendre la photo finale' })).toBeEnabled();
 });
 
 test('a photo can be stopped', async ({ page }) => {

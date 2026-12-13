@@ -168,7 +168,12 @@ Fait :
 - Photo finale depuis l'écran Décors : lancer de rayons en WebGPU (three-gpu-pathtracer, MIT), sinon images de l'aperçu cumulées ; toujours en qualité haute ; 1280 × 720 ou 1920 × 1080 ; brouillon ou finale ; progression, temps, arrêt ; téléchargement en PNG.
 - Appareil sans carte graphique : qualité basse proposée.
 
-Vérification : voir le compte rendu du bloc (sorties de `pnpm check` et `pnpm e2e`).
+Vérification :
+- `pnpm check` : types, lint, 361 tests unitaires (44 fichiers), licences (76 paquets), médias — tout passe.
+- `pnpm e2e` : 177 réussis, 18 ignorés, 0 échec ; la photo (repli) est calculée, affichée, téléchargée et arrêtée aux trois largeurs, avec contrôle de l'image (variée, ciel en haut).
+- Reviewer : réglages changés pendant la photo, erreur GPU qui coupait l'occlusion, format de l'aperçu, raison du repli, objets hors cadre absents du lancer de rayons, calculs sur l'interface (cumul et PNG déplacés dans un worker, arbres de recherche dans des workers), tests trop faibles — corrigés ; occlusion du repli et pluie/brouillard notés en limites.
+- /code-review : worker qui pouvait bloquer la photo, erreurs GPU du repli, arrêt pendant la préparation et l'encodage, changements différés qui échouent, objets hors cadre dans le repli, photo d'un ancien décor, champs manquants de la liste CC0 — corrigés.
+- Captures 390 / 1366 / 1920 px (repli, faute de WebGPU ici) : 720p brouillon en 19 s, 1080p finale en 73 à 135 s.
 
 Reste à faire / limites :
 - Le lancer de rayons n'a pas pu être essayé ici (navigateur de test sans WebGPU) : à essayer sur votre ordinateur et votre téléphone.

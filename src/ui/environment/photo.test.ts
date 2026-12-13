@@ -30,6 +30,20 @@ describe('final photo', () => {
     expect(g).toBeGreaterThan(b);
   });
 
+  it('matches the curve of three.js 0.187 (NeutralToneMapping) on reference colours', () => {
+    // Computed once, apart from our code, from three/src/nodes/display/ToneMappingFunctions.js.
+    const refs: [[number, number, number], [number, number, number]][] = [
+      [[1, 1, 1], [0.869091, 0.869091, 0.869091]],
+      [[2, 1, 0.5], [0.96, 0.534091, 0.321136]],
+      [[8, 0.2, 0.1], [0.992258, 0.516837, 0.510742]],
+      [[0.5, 0.3, 0.05], [0.465625, 0.265625, 0.015625]],
+    ];
+    for (const [input, expected] of refs) {
+      const out = neutralTone(input);
+      for (let c = 0; c < 3; c++) expect(out[c]).toBeCloseTo(expected[c] as number, 5);
+    }
+  });
+
   it('turns summed linear light into sRGB bytes, top row first', () => {
     expect(srgbByte(0)).toBe(0);
     expect(srgbByte(1)).toBe(255);

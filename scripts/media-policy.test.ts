@@ -47,5 +47,7 @@ describe('media policy', () => {
     expect(checkCc0([{ ...good, source: 'polyhaven.com' }], hashOf)).toEqual(['public/cc0/rock.jpg: source must be an https address']);
     expect(checkCc0([{ ...good, sha256: 'ff' }], hashOf)).toEqual(['public/cc0/rock.jpg: SHA-256 differs from the one listed']);
     expect(checkCc0([{ ...good, path: 'gone.jpg' }], hashOf)).toEqual(['gone.jpg: file not found']);
+    expect(checkCc0([{ path: 'a.jpg', source: 'https://x.org' } as never], hashOf)).toEqual(['a.jpg: licence, sha256 missing']);
+    expect(checkCc0([{ ...good, path: 'sfx/rain.wav' }], () => 'ab12')).toEqual(['sfx/rain.wav: only materials, skies and base bodies may be CC0 (not .wav)']);
   });
 });

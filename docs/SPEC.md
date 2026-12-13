@@ -481,8 +481,15 @@ vidéo.
 - Le lancer de rayons demande WebGPU (Chrome sur Android et ordinateur,
   Safari récent) ; il se vérifie sur vos appareils, pas dans les tests
   automatiques.
-- L'herbe en brins et le vent ne figurent pas dans le lancer de rayons
-  (l'herbe reste dans la couleur du sol).
+- L'herbe en brins, le vent, la pluie, la neige et le brouillard ne
+  figurent pas dans le lancer de rayons (l'herbe reste dans la couleur du
+  sol).
+- Le repli n'a pas l'occlusion ambiante de l'aperçu en qualité haute (les
+  ombres douces et la lumière du ciel y sont) ; il demande des images en
+  demi-flottants (WebGL 2 avec `EXT_color_buffer_float`, présent sur les
+  appareils récents).
+- Pendant la photo, l'aperçu s'arrête ; les réglages changés entre-temps
+  (heure, météo, qualité, décor) s'appliquent dès la fin.
 - La photo améliore la lumière, pas la forme des objets (arbres et
   bâtiments du bloc 3a).
 

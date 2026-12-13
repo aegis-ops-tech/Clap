@@ -5,7 +5,6 @@
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { download } from '../../app/download.ts';
 import { formatDuration } from '../../app/format.ts';
-import { encodePng } from '../../core/image/png.ts';
 import { PHOTO_PASSES, PHOTO_SIZES, photoName, type PhotoLevel, type PhotoMethod, type PhotoSize } from './photo.ts';
 import type { Photo, WorldViewer } from './world.ts';
 
@@ -31,7 +30,11 @@ export function PhotoPanel({ viewer, template, seed, seedNumber, phone }: { view
   const sizeId = useId();
   const [now, setNow] = useState(0);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  // A new world (or no 3D view): a photo of the previous one is stopped.
+  useEffect(() => {
+    if (!viewer) abort.current?.abort();
+    return () => abort.current?.abort();
+  }, [viewer]);
   useEffect(() => {
     if (!result) return;
     return () => URL.revokeObjectURL(result.url);
@@ -61,10 +64,10 @@ export function PhotoPanel({ viewer, template, seed, seedNumber, phone }: { view
         signal: controller.signal,
         onProgress: (done, total, method) => setRunning({ done, total, method, started }),
       });
-      const png = (await encodePng({ width, height, color: 'rgb', depth: 8, data: photo.rgb })) as Uint8Array<ArrayBuffer>;
+      const png = photo.png as Uint8Array<ArrayBuffer>;
       const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
       setResult({ photo, png, url, name: photoName(template, seed, size) });
-      if (photo.fallbackReason) setMessage(`Le lancer de rayons a échoué sur cet appareil (${photo.fallbackReason}) : photo faite par images cumulées.`);
+      if (photo.fallbackReason) setMessage(`Sans lancer de rayons : ${photo.fallbackReason}. Photo faite par images cumulées.`);
     } catch (e) {
       setMessage((e as Error).name === 'AbortError' ? 'Photo arrêtée.' : `Photo impossible : ${(e as Error).message}`);
     } finally {
